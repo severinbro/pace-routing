@@ -77,6 +77,7 @@ cleanup() {
   [[ -n "$light_pid" ]] && kill "$light_pid" 2>/dev/null || true
   wait 2>/dev/null || true
   if (( code != 0 )); then
+    touch "$partial_dir/.capture_aborted" 2>/dev/null || true
     log "Unvollständige Aufnahme bleibt zur Diagnose erhalten: $partial_dir"
   fi
   exit "$code"

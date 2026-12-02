@@ -37,6 +37,20 @@
     <p class="text-muted">Up to 30 minutes. Start requires both cameras, IMU, light and thermal sensors, clock synchronization and 5 GiB free. HALO holds images temporarily and removes them after SENSE verifies the upload.</p>
     <div id="halo-checks" class="row g-2 mb-3"></div>
     <div class="d-flex gap-2 flex-wrap"><button id="halo-start" class="btn btn-pace-mint" disabled><i class="bi bi-play-fill"></i> Start recording</button><button id="halo-stop" class="btn btn-pace-primary" disabled><i class="bi bi-stop-fill"></i> Stop and finalize</button><button id="halo-poweroff" class="btn btn-outline-danger ms-auto" disabled><i class="bi bi-power"></i> Power off HALO</button></div>
+    <div id="halo-control-transfer" class="border rounded p-3 mt-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-cloud-arrow-up text-primary"></i>
+          <strong class="small text-uppercase">Transfer rate</strong>
+          <span id="halo-control-transfer-state" class="badge bg-secondary">Idle</span>
+        </div>
+        <div id="halo-control-transfer-rate" class="fw-bold font-monospace">0.00 MiB/s</div>
+      </div>
+      <div class="progress mt-2 mb-1" style="height: 8px;">
+        <div id="halo-control-transfer-bar" class="progress-bar" style="width: 0%; background: var(--pace-mint);"></div>
+      </div>
+      <small id="halo-control-transfer-detail" class="text-muted">Waiting for upload</small>
+    </div>
     <div id="halo-message" class="mt-3 fw-bold" role="status"></div>
   </div>
   <div class="pace-card p-4 mb-3"><h2 class="pace-section-title"><span class="pace-icon-tile pace-icon-tile-sky"><i class="bi bi-arrow-left-right"></i></span> Transfer activity</h2><div id="halo-transfers" class="text-muted">No transfers yet.</div></div>
@@ -73,10 +87,52 @@
     el('halo-stop').disabled=!halo.online||!halo.recording_active;
     el('halo-poweroff').disabled=!halo.online||halo.recording_active;
     el('halo-checks').replaceChildren(...Object.entries(ready.checks||{}).map(([name,check])=>{const col=document.createElement('div');col.className='col-sm-6 col-lg-4';const card=document.createElement('div');card.className='border rounded p-2 h-100';const label=document.createElement('strong');label.className=check.ok?'text-success':'text-danger';label.textContent=(check.ok?'● ':'● ')+name.replaceAll('_',' ');const detail=document.createElement('small');detail.className='d-block text-muted';detail.textContent=check.detail;card.append(label,detail);col.append(card);return col}));
-    const transfer=(result.transfers||[]).find(item=>['receiving','verifying'].includes(item.state));
-    el('halo-rate').textContent=transfer?rate(transfer.bytes_per_second):'Idle';
-    el('halo-transfer').textContent=transfer?mb(transfer.bytes_received)+' / '+mb(transfer.bytes_expected):'Waiting for upload';
-    const activity=(result.transfers||[]).slice(0,8);el('halo-transfers').replaceChildren(...activity.map(item=>{const row=document.createElement('div');row.className='mb-3';const title=document.createElement('div');title.className='small fw-bold';title.textContent=item.session_id+' · '+item.state+' · '+mb(item.bytes_received)+' / '+mb(item.bytes_expected)+' · '+rate(item.state==='committed'?item.average_bytes_per_second:item.bytes_per_second);const progress=document.createElement('div');progress.className='progress mt-1';const bar=document.createElement('div');bar.className='progress-bar';bar.style.background='var(--pace-mint)';bar.style.width=(item.bytes_expected?Math.min(100,100*item.bytes_received/item.bytes_expected):0)+'%';progress.append(bar);row.append(title,progress);return row}));if(!activity.length)el('halo-transfers').textContent='No transfers yet.';
+    const transfers=result.transfers||[];
+    const transfer=transfers.find(item=>['receiving','verifying'].includes(item.state));
+    const latestTransfer=transfers[0]||null;
+    const queuedSession=(list.sessions||[]).find(item=>item.stage==='uploading');
+    const ctrlState=el('halo-control-transfer-state'),ctrlRate=el('halo-control-transfer-rate'),ctrlBar=el('halo-control-transfer-bar'),ctrlDetail=el('halo-control-transfer-detail');
+    if(transfer){
+      const liveBps=transfer.bytes_per_second>0?transfer.bytes_per_second:transfer.average_bytes_per_second;
+      const pct=transfer.bytes_expected?Math.min(100,100*transfer.bytes_received/transfer.bytes_expected):0;
+      const label=transfer.state==='verifying'?'Verifying':'Uploading';
+      el('halo-rate').textContent=rate(liveBps);
+      el('halo-transfer').textContent=mb(transfer.bytes_received)+' / '+mb(transfer.bytes_expected)+' ('+pct.toFixed(0)+'%)';
+      ctrlState.textContent=label;ctrlState.className='badge '+(transfer.state==='verifying'?'bg-info text-dark':'bg-primary');
+      ctrlRate.textContent=rate(liveBps);
+      ctrlBar.style.width=pct+'%';ctrlBar.style.background='var(--pace-mint)';
+      ctrlDetail.textContent=transfer.session_id+' · '+mb(transfer.bytes_received)+' / '+mb(transfer.bytes_expected)+' ('+pct.toFixed(0)+'%)';
+    }else if(queuedSession){
+      el('halo-rate').textContent='Queued';
+      el('halo-transfer').textContent=queuedSession.id+' · Pending upload';
+      ctrlState.textContent='Queued';ctrlState.className='badge bg-warning text-dark';
+      ctrlRate.textContent='0.00 MiB/s';
+      ctrlBar.style.width='0%';ctrlBar.style.background='var(--pace-sun)';
+      ctrlDetail.textContent=queuedSession.id+' · Waiting for HALO uploader';
+    }else if(latestTransfer&&latestTransfer.state==='committed'){
+      const avg=rate(latestTransfer.average_bytes_per_second);
+      el('halo-rate').textContent='Idle';
+      el('halo-transfer').textContent='Last: '+avg+' · '+mb(latestTransfer.bytes_received);
+      ctrlState.textContent='Transferred';ctrlState.className='badge bg-success';
+      ctrlRate.textContent='Last: '+avg;
+      ctrlBar.style.width='100%';ctrlBar.style.background='var(--pace-mint)';
+      ctrlDetail.textContent=latestTransfer.session_id+' · '+mb(latestTransfer.bytes_received)+' verified on SENSE';
+    }else if(latestTransfer&&latestTransfer.state==='failed'){
+      el('halo-rate').textContent='Failed';
+      el('halo-transfer').textContent=latestTransfer.error||'Transfer failed';
+      ctrlState.textContent='Failed';ctrlState.className='badge bg-danger';
+      ctrlRate.textContent='0.00 MiB/s';
+      ctrlBar.style.width='0%';ctrlBar.style.background='var(--pace-coral)';
+      ctrlDetail.textContent=latestTransfer.session_id+' · '+(latestTransfer.error||'Transfer failed');
+    }else{
+      el('halo-rate').textContent='Idle';
+      el('halo-transfer').textContent='Waiting for upload';
+      ctrlState.textContent='Idle';ctrlState.className='badge bg-secondary';
+      ctrlRate.textContent='0.00 MiB/s';
+      ctrlBar.style.width='0%';ctrlBar.style.background='var(--pace-mint)';
+      ctrlDetail.textContent='Waiting for upload';
+    }
+    const activity=transfers.slice(0,8);el('halo-transfers').replaceChildren(...activity.map(item=>{const row=document.createElement('div');row.className='mb-3';const title=document.createElement('div');title.className='small fw-bold';title.textContent=item.session_id+' · '+item.state+' · '+mb(item.bytes_received)+' / '+mb(item.bytes_expected)+' · '+rate(item.state==='committed'?item.average_bytes_per_second:item.bytes_per_second);const progress=document.createElement('div');progress.className='progress mt-1';const bar=document.createElement('div');bar.className='progress-bar';bar.style.background='var(--pace-mint)';bar.style.width=(item.bytes_expected?Math.min(100,100*item.bytes_received/item.bytes_expected):0)+'%';progress.append(bar);row.append(title,progress);return row}));if(!activity.length)el('halo-transfers').textContent='No transfers yet.';
     el('halo-sessions').replaceChildren(...(list.sessions||[]).map(item=>{const row=document.createElement('tr'),q=item.sync||{},values=[item.id,item.stage,q.pairs??'—',q.pairs_exceeding_stereo_skew_limit??'—',q.pairs_without_close_imu_bracket??'—',q.pairs_with_light??'—',q.pairs!=null&&q.pairs_without_thermal!=null?q.pairs-q.pairs_without_thermal:'—',item.images_on_halo===true?'Yes':item.images_on_halo===false?'No':'—'];values.forEach((value,index)=>{const cell=document.createElement('td');cell.textContent=value;if(index===0)cell.className='font-monospace small';row.append(cell)});return row}));
   }catch(error){el('halo-connection').textContent='Offline';el('halo-connection').className='fs-3 fw-bold text-danger';el('halo-error').textContent=error.message;el('halo-start').disabled=true;el('halo-stop').disabled=true;el('halo-poweroff').disabled=true}}
   async function action(name){busy=true;el('halo-message').textContent=name==='start'?'Starting…':name==='stop'?'Requesting graceful stop…':'Requesting graceful HALO shutdown…';try{const response=await fetch(urls[name],{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':csrf}});const result=await response.json();if(!response.ok)throw Error(result.error||'Request failed');el('halo-message').textContent=name==='start'?'Recording requested.':name==='stop'?'Stop requested; finalizing capture.':'HALO is shutting down gracefully. Wait ~15 seconds before disconnecting power.'}catch(error){el('halo-message').textContent=error.message}finally{busy=false;refresh()}}

@@ -481,14 +481,43 @@ def upload_live_frame(jpeg: bytes, meta: dict) -> int:
         connection.close()
 
 
-def has_active_partial_session(data_root: Path) -> bool:
+ACTIVE_PARTIAL_MAX_AGE_SECONDS = 30.0
+
+
+def _partial_dir_latest_mtime(partial_dir: Path) -> float:
+    latest = 0.0
+    try:
+        latest = max(latest, partial_dir.stat().st_mtime)
+    except OSError:
+        return 0.0
+    for sub in (partial_dir, partial_dir / "video", partial_dir / "logs"):
+        if not sub.is_dir():
+            continue
+        try:
+            for item in sub.iterdir():
+                try:
+                    latest = max(latest, item.stat().st_mtime)
+                except OSError:
+                    continue
+        except OSError:
+            continue
+    return latest
+
+
+def has_active_partial_session(data_root: Path, max_age_seconds: float = ACTIVE_PARTIAL_MAX_AGE_SECONDS) -> bool:
+    """Return True only when a .partial session directory is actively being written."""
     sessions_dir = data_root / "sessions"
     if not sessions_dir.is_dir():
         return False
-    return any(
-        entry.is_dir() and entry.name.startswith(".") and entry.name.endswith(".partial")
-        for entry in sessions_dir.iterdir()
-    )
+    now = time.time()
+    for entry in sessions_dir.iterdir():
+        if not (entry.is_dir() and entry.name.startswith(".") and entry.name.endswith(".partial")):
+            continue
+        if (entry / ".capture_aborted").exists():
+            continue
+        if now - _partial_dir_latest_mtime(entry) <= max_age_seconds:
+            return True
+    return False
 
 
 def freeze_live_frame(data_root, meta_path, jpg_path, r_left_from_imu, image_rotation):
