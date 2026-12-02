@@ -247,7 +247,7 @@
 
     let telemetryInFlight = false;
     function refreshTelemetry() {
-        if (telemetryInFlight) {
+        if (document.hidden || telemetryInFlight) {
             return;
         }
         telemetryInFlight = true;
@@ -266,7 +266,7 @@
 
     let statusInFlight = false;
     function refreshStatus() {
-        if (statusInFlight) {
+        if (document.hidden || statusInFlight) {
             return;
         }
         statusInFlight = true;
@@ -308,10 +308,16 @@
             });
     }
 
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            refreshTelemetry();
+            refreshStatus();
+        }
+    });
     refreshTelemetry();
     refreshStatus();
-    setInterval(refreshTelemetry, 500);
-    setInterval(refreshStatus, 5000);
+    setInterval(refreshTelemetry, 1500);
+    setInterval(refreshStatus, 8000);
 })();
 </script>
 {% endblock %}

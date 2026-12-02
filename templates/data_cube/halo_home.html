@@ -64,7 +64,7 @@
   const rate=n=>n==null?'—':(n/1048576).toFixed(2)+' MiB/s';
   let busy=false;
   async function get(url){const r=await fetch(url,{credentials:'same-origin'});const value=await r.json();if(!r.ok)throw Error(value.error||'Request failed');return value}
-  async function refresh(){if(busy)return;try{
+  async function refresh(){if(busy||document.hidden)return;busy=true;try{
     const [result,list]=await Promise.all([get(urls.status),get(urls.sessions)]);
     const halo=result.halo||{},ready=halo.readiness||{},sys=halo.system||{};
     const gib=b=>b==null?'—':(b/1073741824).toFixed(1)+' GiB';
@@ -138,9 +138,9 @@
       ctrlDetail.textContent='Waiting for upload';
     }
     el('halo-sessions').replaceChildren(...(list.sessions||[]).map(item=>{const row=document.createElement('tr'),q=item.sync||{},values=[item.id,item.stage,q.pairs??'—',q.pairs_exceeding_stereo_skew_limit??'—',q.pairs_without_close_imu_bracket??'—',q.pairs_with_light??'—',q.pairs!=null&&q.pairs_without_thermal!=null?q.pairs-q.pairs_without_thermal:'—',item.images_on_halo===true?'Yes':item.images_on_halo===false?'No':'—'];values.forEach((value,index)=>{const cell=document.createElement('td');cell.textContent=value;if(index===0)cell.className='font-monospace small';row.append(cell)});return row}));
-  }catch(error){el('halo-connection').textContent='Offline';el('halo-connection').className='fs-3 fw-bold text-danger';el('halo-error').textContent=error.message;el('halo-start').disabled=true;el('halo-stop').disabled=true;el('halo-poweroff').disabled=true}}
+  }catch(error){el('halo-connection').textContent='Offline';el('halo-connection').className='fs-3 fw-bold text-danger';el('halo-error').textContent=error.message;el('halo-start').disabled=true;el('halo-stop').disabled=true;el('halo-poweroff').disabled=true}finally{busy=false}}
   async function action(name){busy=true;el('halo-message').textContent=name==='start'?'Starting…':name==='stop'?'Requesting graceful stop…':'Requesting graceful HALO shutdown…';try{const response=await fetch(urls[name],{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':csrf}});const result=await response.json();if(!response.ok)throw Error(result.error||'Request failed');el('halo-message').textContent=name==='start'?'Recording requested.':name==='stop'?'Stop requested; finalizing capture.':'HALO is shutting down gracefully. Wait ~15 seconds before disconnecting power.'}catch(error){el('halo-message').textContent=error.message}finally{busy=false;refresh()}}
-  el('halo-start').onclick=()=>action('start');el('halo-stop').onclick=()=>action('stop');el('halo-poweroff').onclick=()=>{if(!confirm('Shut down the HALO Raspberry Pi?'))return;if(!confirm('Final confirmation: Power off HALO now?'))return;action('poweroff')};refresh();setInterval(refresh,2500);
+  el('halo-start').onclick=()=>action('start');el('halo-stop').onclick=()=>action('stop');el('halo-poweroff').onclick=()=>{if(!confirm('Shut down the HALO Raspberry Pi?'))return;if(!confirm('Final confirmation: Power off HALO now?'))return;action('poweroff')};document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});refresh();setInterval(refresh,2500);
 })();
 </script>
 {% endblock %}
