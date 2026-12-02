@@ -1,7 +1,7 @@
 # HALO — Head-mounted Ambiance and Localization Optics
 
-HALO runs Redis, an on-demand `capture` service, a background `extractor`, and
-a background `uploader`. Camera 0 is left and camera 1 is right. The SENSE Pi runs
+HALO runs Redis, an on-demand `capture` service, a background `extractor`,
+a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
 
 ## Setup and timed recording

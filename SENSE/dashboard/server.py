@@ -84,6 +84,13 @@ def status_payload():
             'sense_time_utc': datetime.now(timezone.utc).isoformat()}
 
 
+def telemetry_payload():
+    try:
+        return halo_command('telemetry')
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+        return {'online': False, 'error': str(exc)[:200], 'telemetry': {}}
+
+
 def sessions_payload():
     try:
         halo = halo_command('sessions').get('sessions', [])
@@ -145,10 +152,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?', 1)[0]
-        if path in ('/internal/status', '/internal/sessions'):
+        if path in ('/internal/status', '/internal/sessions', '/internal/telemetry'):
             if not self.internal_authorized():
                 return
-            self.respond(200, status_payload() if path.endswith('status') else sessions_payload())
+            if path.endswith('status'):
+                payload = status_payload()
+            elif path.endswith('telemetry'):
+                payload = telemetry_payload()
+            else:
+                payload = sessions_payload()
+            self.respond(200, payload)
             return
         self.respond(404, {'error': 'Not found'})
 

@@ -85,6 +85,14 @@ def halo_sessions(request):
 
 @staff_member_required(login_url='admin_login')
 @_require_halo_enabled
+@require_GET
+def halo_telemetry(request):
+    code, payload = control_request('telemetry')
+    return JsonResponse(payload, status=code)
+
+
+@staff_member_required(login_url='admin_login')
+@_require_halo_enabled
 @require_POST
 def halo_start(request):
     code, payload = control_request('recordings/start', 'POST')

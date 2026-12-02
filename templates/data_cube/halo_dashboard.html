@@ -131,6 +131,7 @@
 <script>
 (function () {
     const MAX_DATA_POINTS = 30;
+    const telemetryUrl = '{% url "halo_telemetry" %}';
     const statusUrl = '{% url "halo_status" %}';
     const chartOptions = {
         responsive: true,
@@ -199,7 +200,76 @@
         document.getElementById(id).textContent = val;
     }
 
-    function refresh() {
+    function applyTelemetry(tel, haloOnline, errorMsg) {
+        const imu = tel.imu || null;
+        const light = tel.light || null;
+        if (tel.live_outbox_frames != null) {
+            setText('halo-outbox', tel.live_outbox_frames);
+        }
+
+        if (light && light.lux != null) {
+            setText('light-lux', Number(light.lux).toFixed(1));
+            if (light.source === 'live_recording' || light.source === 'live') {
+                setText('light-source', 'Live BH1750 (recording)');
+            } else if (light.source === 'live_idle') {
+                setText('light-source', 'Live BH1750 (idle)');
+            } else {
+                setText('light-source', 'Latest session: ' + light.session_id);
+            }
+            pushSeries(lightChart, [Number(light.lux)]);
+        } else {
+            setText('light-lux', '--');
+        }
+
+        if (imu) {
+            setText('angPitch', imu.pitch_deg != null ? Number(imu.pitch_deg).toFixed(1) : '--');
+            setText('angRoll', imu.roll_deg != null ? Number(imu.roll_deg).toFixed(1) : '--');
+            setText('angYaw', imu.yaw_deg != null ? Number(imu.yaw_deg).toFixed(1) : '--');
+            if (imu.source === 'live_recording' || imu.source === 'live') {
+                setText('halo-telemetry-source', 'Live stream (recording: ' + (imu.session_id || 'active') + ')');
+            } else if (imu.source === 'live_idle') {
+                setText('halo-telemetry-source', 'Live sensors (idle — not recording)');
+            } else {
+                setText('halo-telemetry-source', 'Showing latest recorded session (' + imu.session_id + ')');
+            }
+            if (imu.accel_x != null && imu.accel_y != null && imu.accel_z != null) {
+                pushSeries(accelChart, [imu.accel_x, imu.accel_y, imu.accel_z]);
+            }
+            if (imu.pitch_deg != null && imu.roll_deg != null && imu.yaw_deg != null) {
+                pushSeries(gyroChart, [imu.pitch_deg, imu.roll_deg, imu.yaw_deg]);
+            }
+        } else if (light && light.source === 'live_idle') {
+            setText('halo-telemetry-source', 'Live light sensor (idle — waiting for IMU)');
+        } else {
+            setText('halo-telemetry-source', haloOnline ? 'HALO online — no IMU samples yet.' : (errorMsg || 'HALO offline'));
+        }
+    }
+
+    let telemetryInFlight = false;
+    function refreshTelemetry() {
+        if (telemetryInFlight) {
+            return;
+        }
+        telemetryInFlight = true;
+        fetch(telemetryUrl, { credentials: 'same-origin' })
+            .then(res => res.json())
+            .then(payload => {
+                applyTelemetry(payload.telemetry || {}, Boolean(payload.online), payload.error);
+            })
+            .catch(err => {
+                setText('halo-telemetry-source', 'Error polling HALO telemetry: ' + err.message);
+            })
+            .finally(() => {
+                telemetryInFlight = false;
+            });
+    }
+
+    let statusInFlight = false;
+    function refreshStatus() {
+        if (statusInFlight) {
+            return;
+        }
+        statusInFlight = true;
         fetch(statusUrl, { credentials: 'same-origin' })
             .then(res => res.json())
             .then(payload => {
@@ -208,7 +278,6 @@
                 const checks = ready.checks || {};
                 const tel = halo.telemetry || {};
                 const imu = tel.imu || null;
-                const light = tel.light || null;
 
                 const conn = document.getElementById('halo-conn');
                 conn.textContent = halo.online ? 'Online' : 'Offline';
@@ -230,39 +299,19 @@
                 const lightOk = checks.light && checks.light.ok ? 'OK' : 'Missing';
                 setText('check-i2c', imuOk + ' / ' + lightOk);
                 setText('halo-session', halo.session_id || (imu && imu.session_id) || '—');
-
-                if (light && light.lux != null) {
-                    setText('light-lux', Number(light.lux).toFixed(1));
-                    setText('light-source', light.source === 'live' ? 'Live BH1750 (lux)' : 'Latest session: ' + light.session_id);
-                    pushSeries(lightChart, [Number(light.lux)]);
-                } else {
-                    setText('light-lux', '--');
-                }
-
-                if (imu) {
-                    setText('angPitch', imu.pitch_deg != null ? Number(imu.pitch_deg).toFixed(1) : '--');
-                    setText('angRoll', imu.roll_deg != null ? Number(imu.roll_deg).toFixed(1) : '--');
-                    setText('angYaw', imu.yaw_deg != null ? Number(imu.yaw_deg).toFixed(1) : '--');
-                    setText('halo-telemetry-source', imu.source === 'live'
-                        ? 'Live stream from active recording (' + imu.session_id + ')'
-                        : 'Showing latest recorded session (' + imu.session_id + ')');
-                    if (imu.accel_x != null && imu.accel_y != null && imu.accel_z != null) {
-                        pushSeries(accelChart, [imu.accel_x, imu.accel_y, imu.accel_z]);
-                    }
-                    if (imu.pitch_deg != null && imu.roll_deg != null && imu.yaw_deg != null) {
-                        pushSeries(gyroChart, [imu.pitch_deg, imu.roll_deg, imu.yaw_deg]);
-                    }
-                } else {
-                    setText('halo-telemetry-source', halo.online ? 'HALO online — no IMU samples yet.' : (halo.error || 'HALO offline'));
-                }
             })
             .catch(err => {
                 setText('halo-telemetry-source', 'Error polling HALO status: ' + err.message);
+            })
+            .finally(() => {
+                statusInFlight = false;
             });
     }
 
-    refresh();
-    setInterval(refresh, 2000);
+    refreshTelemetry();
+    refreshStatus();
+    setInterval(refreshTelemetry, 500);
+    setInterval(refreshStatus, 5000);
 })();
 </script>
 {% endblock %}

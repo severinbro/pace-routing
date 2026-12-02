@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+
+ensure_data_dirs
+IMU_ENABLED="${IMU_ENABLED:-true}"
+IMU_I2C_BUS="${IMU_I2C_BUS:-1}"
+IMU_ADDRESS="${IMU_ADDRESS:-0x4a}"
+LIGHT_ENABLED="${LIGHT_ENABLED:-true}"
+LIGHT_I2C_BUS="${LIGHT_I2C_BUS:-1}"
+LIGHT_ADDRESS="${LIGHT_ADDRESS:-0x23}"
+TELEMETRY_INTERVAL_SECONDS="${TELEMETRY_INTERVAL_SECONDS:-0.25}"
+export DATA_ROOT IMU_ENABLED IMU_I2C_BUS IMU_ADDRESS
+export LIGHT_ENABLED LIGHT_I2C_BUS LIGHT_ADDRESS TELEMETRY_INTERVAL_SECONDS
+exec python3 "$SCRIPT_DIR/live_telemetry.py" "$@"

@@ -19,6 +19,7 @@ DATA = ROOT / 'data'
 SESSIONS = DATA / 'sessions'
 STATE = DATA / 'ui-state.json'
 STOP = DATA / '.ui_stop'
+LIVE_TELEMETRY = DATA / 'live-telemetry.json'
 UNIT = 'halo-ui-record'
 MIN_START = 5 * 1024**3
 MIN_RUNNING = 4 * 1024**3
@@ -46,6 +47,16 @@ def atomic_json(path, value):
     tmp.replace(path)
 
 
+def read_live_telemetry(max_age=5.0):
+    payload = load_json(LIVE_TELEMETRY)
+    updated_at = payload.get('updated_at')
+    if not isinstance(updated_at, (int, float)):
+        return {}
+    if time.time() - float(updated_at) > max_age:
+        return {}
+    return payload
+
+
 def probe_i2c(address):
     try:
         with open('/dev/i2c-1', 'rb', buffering=0) as bus:
@@ -65,10 +76,13 @@ def readiness():
     camera_count = len(re.findall(r'^\s*\d+\s*:', cameras.stdout + cameras.stderr, re.M))
     thermal = config.get('THERMAL_DEVICE', '')
     free = shutil.disk_usage(DATA).free
+    live = read_live_telemetry(max_age=3.0)
+    live_imu_ok = isinstance(live.get('imu'), dict) and live['imu'].get('utc_ns') is not None
+    live_light_ok = isinstance(live.get('light'), dict) and live['light'].get('lux') is not None
     checks = {
         'stereo_cameras': {'ok': camera_count >= 2, 'detail': f'{camera_count} of 2 detected'},
-        'imu': {'ok': config.get('IMU_ENABLED') == 'true' and probe_i2c(int(config.get('IMU_ADDRESS', '0x4a'), 0)), 'detail': 'BNO085 I²C probe'},
-        'light': {'ok': config.get('LIGHT_ENABLED') == 'true' and probe_i2c(int(config.get('LIGHT_ADDRESS', '0x23'), 0)), 'detail': 'BH1750 I²C probe'},
+        'imu': {'ok': config.get('IMU_ENABLED') == 'true' and (live_imu_ok or probe_i2c(int(config.get('IMU_ADDRESS', '0x4a'), 0))), 'detail': 'BNO085 I²C probe'},
+        'light': {'ok': config.get('LIGHT_ENABLED') == 'true' and (live_light_ok or probe_i2c(int(config.get('LIGHT_ADDRESS', '0x23'), 0))), 'detail': 'BH1750 I²C probe'},
         'thermal': {'ok': config.get('THERMAL_ENABLED') == 'true' and bool(thermal) and Path(thermal).exists(), 'detail': thermal or 'not configured'},
         'time_sync': {'ok': run('timedatectl', 'show', '-p', 'NTPSynchronized', '--value').stdout.strip() == 'yes', 'detail': 'SENSE NTP'},
         'disk': {'ok': free >= MIN_START, 'detail': f'{free / 1024**3:.1f} GiB free; 5 GiB required'},
@@ -170,42 +184,52 @@ def telemetry():
 
     imu_data = None
     light_data = None
-    source_mode = 'live' if is_live else 'latest_session'
-    for folder in candidates[:10]:
-        sid = folder.name.lstrip('.').removesuffix('.partial')
-        if imu_data is None:
-            row = _tail_csv_row(folder / 'imu.csv')
-            if row:
-                qi = _float_or_none(row.get('quat_i'))
-                qj = _float_or_none(row.get('quat_j'))
-                qk = _float_or_none(row.get('quat_k'))
-                qr = _float_or_none(row.get('quat_real'))
-                pitch, roll, yaw = _quat_to_euler_deg(qi, qj, qk, qr)
-                imu_data = {
-                    'session_id': sid,
-                    'source': source_mode,
-                    'utc_ns': int(row['utc_ns']) if str(row.get('utc_ns', '')).isdigit() else None,
-                    'accel_x': _float_or_none(row.get('accel_x_m_s2')),
-                    'accel_y': _float_or_none(row.get('accel_y_m_s2')),
-                    'accel_z': _float_or_none(row.get('accel_z_m_s2')),
-                    'gyro_x': _float_or_none(row.get('gyro_x_rad_s')),
-                    'gyro_y': _float_or_none(row.get('gyro_y_rad_s')),
-                    'gyro_z': _float_or_none(row.get('gyro_z_rad_s')),
-                    'pitch_deg': pitch,
-                    'roll_deg': roll,
-                    'yaw_deg': yaw,
-                }
-        if light_data is None:
-            row = _tail_csv_row(folder / 'light.csv')
-            if row:
-                light_data = {
-                    'session_id': sid,
-                    'source': source_mode,
-                    'utc_ns': int(row['utc_ns']) if str(row.get('utc_ns', '')).isdigit() else None,
-                    'lux': _float_or_none(row.get('lux')),
-                }
-        if imu_data is not None and light_data is not None:
-            break
+    if not is_live:
+        live = read_live_telemetry(max_age=5.0)
+        if isinstance(live.get('imu'), dict):
+            imu_data = dict(live['imu'])
+            imu_data.setdefault('source', 'live_idle')
+        if isinstance(live.get('light'), dict):
+            light_data = dict(live['light'])
+            light_data.setdefault('source', 'live_idle')
+
+    source_mode = 'live_recording' if is_live else 'latest_session'
+    if imu_data is None or light_data is None:
+        for folder in candidates[:10]:
+            sid = folder.name.lstrip('.').removesuffix('.partial')
+            if imu_data is None:
+                row = _tail_csv_row(folder / 'imu.csv')
+                if row:
+                    qi = _float_or_none(row.get('quat_i'))
+                    qj = _float_or_none(row.get('quat_j'))
+                    qk = _float_or_none(row.get('quat_k'))
+                    qr = _float_or_none(row.get('quat_real'))
+                    pitch, roll, yaw = _quat_to_euler_deg(qi, qj, qk, qr)
+                    imu_data = {
+                        'session_id': sid,
+                        'source': source_mode,
+                        'utc_ns': int(row['utc_ns']) if str(row.get('utc_ns', '')).isdigit() else None,
+                        'accel_x': _float_or_none(row.get('accel_x_m_s2')),
+                        'accel_y': _float_or_none(row.get('accel_y_m_s2')),
+                        'accel_z': _float_or_none(row.get('accel_z_m_s2')),
+                        'gyro_x': _float_or_none(row.get('gyro_x_rad_s')),
+                        'gyro_y': _float_or_none(row.get('gyro_y_rad_s')),
+                        'gyro_z': _float_or_none(row.get('gyro_z_rad_s')),
+                        'pitch_deg': pitch,
+                        'roll_deg': roll,
+                        'yaw_deg': yaw,
+                    }
+            if light_data is None:
+                row = _tail_csv_row(folder / 'light.csv')
+                if row:
+                    light_data = {
+                        'session_id': sid,
+                        'source': source_mode,
+                        'utc_ns': int(row['utc_ns']) if str(row.get('utc_ns', '')).isdigit() else None,
+                        'lux': _float_or_none(row.get('lux')),
+                    }
+            if imu_data is not None and light_data is not None:
+                break
 
     outbox = DATA / 'live_outbox'
     outbox_count = sum(1 for _ in outbox.rglob('frame_*.meta.json')) if outbox.is_dir() else 0
@@ -421,6 +445,8 @@ def main():
         result = status()
     elif args == ['sessions']:
         result = {'sessions': sessions()}
+    elif args == ['telemetry']:
+        result = {'online': True, 'recording_active': active(), 'telemetry': telemetry()}
     elif args == ['start']:
         result = start()
     elif args == ['stop']:

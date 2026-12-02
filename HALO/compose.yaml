@@ -88,3 +88,22 @@ services:
     cpus: 0.5
     restart: unless-stopped
     stop_grace_period: 30s
+
+  telemetry:
+    image: halo-camera-capture:local
+    entrypoint: ["bash", "/app/capture/bin/run_telemetry.sh"]
+    working_dir: /tmp
+    user: "${PACE_UID:-1000}:${PACE_GID:-1000}"
+    group_add:
+      - "${PACE_I2C_GID:-994}"
+    devices:
+      - /dev/i2c-1:/dev/i2c-1
+    volumes:
+      - ${PACE_DATA_DIR:-./data}:/data
+      - ${PACE_CONFIG_FILE:-./config/capture.env}:/etc/halo-camera/capture.env:ro
+      - ./capture/bin:/app/capture/bin:ro
+    environment:
+      HOME: /tmp
+    cpus: 0.25
+    restart: unless-stopped
+    stop_grace_period: 5s
