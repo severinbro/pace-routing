@@ -123,6 +123,21 @@ def choose_frames(left: list[dict], right: list[dict], interval_ns: int,
     return chosen
 
 
+def build_select_expression(indices: list[int]) -> str:
+    """Build a balanced binary '+' tree so FFmpeg's eval parser stays below its recursion limit."""
+    if not indices:
+        raise TimingError("Cannot build select expression for empty frame list")
+    terms = [f"eq(n,{index})" for index in indices]
+
+    def _combine(items: list[str]) -> str:
+        if len(items) == 1:
+            return items[0]
+        mid = len(items) // 2
+        return f"({_combine(items[:mid])}+{_combine(items[mid:])})"
+
+    return f"select='{_combine(terms)}',showinfo"
+
+
 def plan_extraction(session: Path, interval: Decimal) -> None:
     metadata = json.loads((session / "capture.json").read_text())
     if metadata.get("schema_version") != 2:
@@ -138,7 +153,7 @@ def plan_extraction(session: Path, interval: Decimal) -> None:
         if not chosen[side]:
             raise TimingError(f"No {side} frame selected")
         indices = [frame["index"] for frame in chosen[side]]
-        expression = "select='" + "+".join(f"eq(n,{index})" for index in indices) + "',showinfo"
+        expression = build_select_expression(indices)
         (session / f"logs/select_{side}.txt").write_text(expression)
     (session / "logs/frame_selection.json").write_text(json.dumps(chosen, indent=2) + "\n")
 

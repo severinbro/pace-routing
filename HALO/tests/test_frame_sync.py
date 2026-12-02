@@ -90,5 +90,21 @@ class TimingTests(unittest.TestCase):
             self.assertEqual((rows[0]["imu_before_index"], rows[0]["imu_after_index"]), ("1", "1"))
 
 
+    def test_select_expression_is_balanced_for_long_recordings(self):
+        expr = sync.build_select_expression([i * 30 for i in range(200)])
+        self.assertTrue(expr.startswith("select='") and expr.endswith("',showinfo"))
+        depth = max_depth = 0
+        for ch in expr:
+            if ch == "(":
+                depth += 1
+                max_depth = max(max_depth, depth)
+            elif ch == ")":
+                depth -= 1
+        self.assertEqual(depth, 0)
+        self.assertLessEqual(max_depth, 10)
+        self.assertIn("eq(n,0)", expr)
+        self.assertIn("eq(n,5970)", expr)
+
+
 if __name__ == "__main__":
     unittest.main()
