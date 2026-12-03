@@ -222,19 +222,36 @@ fi
 left_status=0
 right_status=0
 stop_requested=false
-if [[ -n "${HALO_STOP_FILE:-}" ]]; then
-  while kill -0 "$left_pid" 2>/dev/null || kill -0 "$right_pid" 2>/dev/null; do
-    if [[ -f "$HALO_STOP_FILE" ]]; then
-      stop_requested=true
-      log "Graceful stop requested for $session_id."
-      kill -INT "$left_pid" "$right_pid" 2>/dev/null || true
-      break
-    fi
-    sleep 0.5
-  done
-fi
-wait "$left_pid" || left_status=$?
-wait "$right_pid" || right_status=$?
+# Watch both cameras: a stereo session is useless with one eye, so if either
+# camera process fails, stop the other at once instead of recording mono.
+left_done=false
+right_done=false
+while true; do
+  if [[ "$left_done" == false ]] && ! kill -0 "$left_pid" 2>/dev/null; then
+    wait "$left_pid" || left_status=$?
+    left_done=true
+  fi
+  if [[ "$right_done" == false ]] && ! kill -0 "$right_pid" 2>/dev/null; then
+    wait "$right_pid" || right_status=$?
+    right_done=true
+  fi
+  [[ "$left_done" == true && "$right_done" == true ]] && break
+  if (( left_status != 0 || right_status != 0 )); then
+    lost=$( (( left_status != 0 )) && echo links || echo rechts)
+    log "Kamera $lost fehlgeschlagen; stoppe die andere Kamera."
+    kill -INT "$left_pid" "$right_pid" 2>/dev/null || true
+    break
+  fi
+  if [[ -n "${HALO_STOP_FILE:-}" && -f "$HALO_STOP_FILE" ]]; then
+    stop_requested=true
+    log "Graceful stop requested for $session_id."
+    kill -INT "$left_pid" "$right_pid" 2>/dev/null || true
+    break
+  fi
+  sleep 0.5
+done
+[[ "$left_done" == true ]] || wait "$left_pid" || left_status=$?
+[[ "$right_done" == true ]] || wait "$right_pid" || right_status=$?
 left_pid=''
 right_pid=''
 if [[ -n "$live_extract_pid" ]]; then

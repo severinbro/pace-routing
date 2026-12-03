@@ -19,9 +19,12 @@ bash ./record.sh 120
 sudo docker compose logs -f extractor
 ```
 
-HALO currently has no Internet connection. `--no-build` uses its installed
-`halo-camera-capture:local` image; rebuild only when the base image and package
-sources are available. Capture code, configuration and recordings are now under
+HALO reaches the Internet through SENSE: the PACE hotspot runs in
+NetworkManager "shared" mode (NAT), and HALO's static `PACE` profile uses
+SENSE's DNS forwarder (`nmcli con mod PACE ipv4.dns 10.42.10.1`). This only
+works while SENSE itself has an uplink. HALO has no GitHub credentials, so
+code still reaches it as a `git bundle` from the laptop. `--no-build` uses its
+installed `halo-camera-capture:local` image; rebuild only on purpose. Capture code, configuration and recordings are now under
 this `HALO/` directory. SENSE's mirrored source is in the sibling `SENSE/`
 directory, without SENSE's live database, keys or received image data.
 
@@ -84,10 +87,12 @@ contains the encoder's first-frame UTC time for each camera.
 The first capture after every cold boot fails on both CSI ports
 (`Failed to start media pipeline: -32`, rpicam `failed to start camera`);
 later starts work, and a host-side camera warm-up does not prevent it.
-`control/capture_with_retry.sh` therefore retries a capture once when both
-cameras fail to start within 30 s and no stop was requested. It writes the
-failed attempt's camera errors to `data/ui-record.log` (or the terminal for
-`record.sh`) and removes that attempt's `.partial` folder. A capture that
+`control/capture_with_retry.sh` therefore retries a capture up to twice,
+3 s apart, when the cameras fail to start within 30 s and no stop was
+requested. It writes the failed attempt's camera errors to
+`data/ui-record.log` (or the terminal for `record.sh`) and removes that
+attempt's `.partial` folder. If either camera fails during a recording,
+`capture_stereo.sh` stops the other one at once instead of recording mono. A capture that
 does not confirm software sync or a plausible UTC clock remains in a hidden
 `.partial` session folder for diagnosis; it is not queued as synchronized.
 

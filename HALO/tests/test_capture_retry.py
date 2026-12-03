@@ -31,7 +31,7 @@ class CaptureRetryTests(unittest.TestCase):
         (root / "fake.sh").write_text(FAKE)
         if stop:
             (root / "data/.ui_stop").touch()
-        env = {"PATH": "/usr/bin:/bin", "FAIL_CALLS": fail_calls}
+        env = {"PATH": "/usr/bin:/bin", "FAIL_CALLS": fail_calls, "HALO_CAMERA_RETRY_DELAY": "0"}
         if fail_text:
             env["FAIL_TEXT"] = fail_text
         result = subprocess.run(["bash", str(SCRIPT), "bash", "fake.sh"], cwd=root, env=env,
@@ -45,14 +45,20 @@ class CaptureRetryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, 2)
         self.assertEqual(names, ["20261202_halo"])  # failed partial removed
-        self.assertIn("retrying once", result.stdout)
+        self.assertIn("retry 1/2", result.stdout)
         self.assertIn("failed to start camera", result.stdout)
 
-    def test_gives_up_after_second_failure(self):
+    def test_second_retry_recovers(self):
         result, calls, names = self.run_wrapper("1 2")
+        self.assertEqual((result.returncode, calls), (0, 3))
+        self.assertEqual(names, ["20261203_halo"])
+        self.assertIn("retry 2/2", result.stdout)
+
+    def test_gives_up_after_two_retries(self):
+        result, calls, names = self.run_wrapper("1 2 3")
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(calls, 2)
-        self.assertEqual(names, [".20261202_halo.partial"])  # kept for diagnosis
+        self.assertEqual(calls, 3)
+        self.assertEqual(names, [".20261203_halo.partial"])  # last attempt kept for diagnosis
 
     def test_no_retry_for_other_failures_or_stop(self):
         for kwargs in ({"fail_text": "FEHLER: IMU-Start hat zu lange gedauert"}, {"stop": True}):

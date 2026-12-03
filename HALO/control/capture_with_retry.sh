@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Run the capture command given as arguments; retry it once if the stereo
-# cameras failed to start within the first seconds.
+# Run the capture command given as arguments; retry it (up to twice, after a
+# short pause) if the stereo cameras failed to start within the first seconds.
 #
 # The first capture-container run after every cold boot fails on both CSI
 # ports (rp1-cfe "Failed to start media pipeline: -32", rpicam "failed to
 # start camera"); every later run works. Seen in 7 of 7 reboots on
-# 2026-12-03. A host-side warm-up (single or synced) did not prevent it.
+# 2026-12-03. A host-side warm-up (single or synced) did not prevent it, and
+# an immediate retry can hit it again on one port, hence pause + 2 retries.
 # Run from HALO/ while holding data/.record.lock.
 set -Euo pipefail
 
 STARTUP_WINDOW_SECONDS="${HALO_CAMERA_RETRY_WINDOW:-30}"
+RETRY_DELAY_SECONDS="${HALO_CAMERA_RETRY_DELAY:-3}"
+MAX_RETRIES="${HALO_CAMERA_MAX_RETRIES:-2}"
 stop_file="data/.ui_stop"
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [capture_with_retry.sh] $*"; }
@@ -28,21 +31,23 @@ camera_start_failure() {
 
 marker="$(mktemp data/.capture_start.XXXXXX)"
 trap 'rm -f "$marker"' EXIT
-started=$SECONDS
-"$@"
-status=$?
-elapsed=$(( SECONDS - started ))
-
-if (( status != 0 && elapsed <= STARTUP_WINDOW_SECONDS )) && [[ ! -e "$stop_file" ]] \
-   && failed_dir="$(camera_start_failure "$marker")"; then
-  log "Cameras failed to start after ${elapsed}s (known first-start-after-boot failure); retrying once."
+attempt=0
+while true; do
+  touch "$marker"
+  started=$SECONDS
+  "$@"
+  status=$?
+  elapsed=$(( SECONDS - started ))
+  (( status != 0 && attempt < MAX_RETRIES && elapsed <= STARTUP_WINDOW_SECONDS )) || break
+  [[ ! -e "$stop_file" ]] || break
+  failed_dir="$(camera_start_failure "$marker")" || break
+  attempt=$(( attempt + 1 ))
+  log "Cameras failed to start after ${elapsed}s (known first-start-after-boot failure); retry $attempt/$MAX_RETRIES in ${RETRY_DELAY_SECONDS}s."
   for side in left right; do
     log "--- $side.log of failed attempt $(basename "$failed_dir"):"
     grep -E 'ERROR|failed|Sync mode' "$failed_dir/logs/$side.log" 2>/dev/null | tail -n 4
   done
   rm -rf -- "$failed_dir"
-  touch "$marker"
-  "$@"
-  status=$?
-fi
+  sleep "$RETRY_DELAY_SECONDS"
+done
 exit "$status"
