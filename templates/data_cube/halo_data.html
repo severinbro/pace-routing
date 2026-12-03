@@ -15,7 +15,6 @@
             <a href="{% url 'halo_data' %}" class="btn btn-pace-sky" aria-current="page"><i class="bi bi-database"></i> Data &amp; Export</a>
         </div>
     </div>
-    <div class="container px-0">
 
     <div class="row g-3 mb-4">
         <div class="col-4">
@@ -58,78 +57,78 @@
     </div>
     {% endif %}
 
-    <div class="pace-card p-4">
+    <div class="pace-card p-3 p-md-4">
         <div class="pace-section-title">
             <div class="pace-icon-tile pace-icon-tile-sun"><i class="bi bi-folder2-open"></i></div>
             HALO Sessions ({{ sessions|length }})
         </div>
         <div class="table-responsive">
-            <table class="table table-striped align-middle">
+            <table class="table table-sm table-striped align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Session</th>
-                        <th>Mode / Storage</th>
-                        <th>Started (UTC)</th>
-                        <th>Pairs</th>
-                        <th>Skew / IMU Gaps</th>
-                        <th>Live</th>
-                        <th>Size</th>
-                        <th>CSV / JSON Artifacts</th>
-                        <th>Archive</th>
+                        <th class="text-nowrap">Sync / Live</th>
+                        <th class="text-nowrap">Size</th>
+                        <th>Artifacts</th>
+                        <th class="text-nowrap">Archive</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for item in sessions %}
                     <tr>
-                        <td class="font-monospace small">{{ item.id }}</td>
-                        <td class="small">
-                            {% if item.mode == 'sfm_local' %}
-                            <span class="badge bg-success">3D / SfM</span>
-                            {% else %}
-                            <span class="badge bg-primary">Live SemSeg</span>
-                            {% endif %}
-                            <span class="badge {% if item.location == 'sense' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
-                                {% if item.location == 'sense' %}SENSE{% else %}HALO local{% endif %}
-                            </span>
+                        <td>
+                            <div class="font-monospace small fw-semibold text-break">{{ item.id }}</div>
+                            <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                {% if item.mode == 'sfm_local' %}
+                                <span class="badge bg-success" style="font-size: 0.7rem;">3D/SfM</span>
+                                {% else %}
+                                <span class="badge bg-primary" style="font-size: 0.7rem;">SemSeg</span>
+                                {% endif %}
+                                <span class="badge {% if item.location == 'sense' %}bg-info text-dark{% else %}bg-secondary{% endif %}" style="font-size: 0.7rem;">
+                                    {% if item.location == 'sense' %}SENSE{% else %}HALO{% endif %}
+                                </span>
+                                {% if item.started_at_utc %}
+                                <small class="text-muted" style="font-size: 0.72rem;">{{ item.started_at_utc|slice:":19" }}Z</small>
+                                {% endif %}
+                            </div>
                         </td>
-                        <td class="small">{{ item.started_at_utc|default:"—" }}</td>
-                        <td>{{ item.pairs|default:"—" }}</td>
-                        <td class="small">{{ item.skew_exceeded|default:"—" }} / {{ item.imu_gaps|default:"—" }}</td>
-                        <td>{{ item.live_frames }}</td>
-                        <td class="small">{{ item.size_mib }} MiB</td>
+                        <td class="small text-nowrap">
+                            <div><strong>{{ item.pairs|default:"—" }}</strong> pairs · <strong>{{ item.live_frames }}</strong> live</div>
+                            <div class="text-muted" style="font-size: 0.75rem;">Skew {{ item.skew_exceeded|default:"—" }} · IMU {{ item.imu_gaps|default:"—" }}</div>
+                        </td>
+                        <td class="small text-nowrap">{{ item.size_mib }} MiB</td>
                         <td>
                             <div class="d-flex gap-1 flex-wrap">
                                 {% for art in item.artifacts %}
-                                <a class="btn btn-sm btn-outline-dark" href="{% url 'halo_export_artifact' item.id art %}">{{ art }}</a>
+                                <a class="btn btn-sm btn-outline-secondary py-0 px-1" style="font-size: 0.74rem;" title="{{ art }}" href="{% url 'halo_export_artifact' item.id art %}">{{ art|cut:".csv"|cut:".json"|cut:"_report" }}</a>
                                 {% empty %}
-                                <span class="text-muted small">None</span>
+                                <span class="text-muted small">—</span>
                                 {% endfor %}
                             </div>
                         </td>
                         <td>
                             <div class="d-flex gap-1 flex-wrap">
                                 {% if item.location == 'sense' %}
-                                <a class="btn btn-sm btn-pace-mint" href="{% url 'halo_export_zip' item.id %}">Metadata ZIP</a>
-                                <a class="btn btn-sm btn-pace-sky" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Full ZIP</a>
+                                <a class="btn btn-sm btn-pace-mint py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}">Meta ZIP</a>
+                                <a class="btn btn-sm btn-pace-sky py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Full ZIP</a>
                                 {% else %}
-                                <a class="btn btn-sm btn-pace-mint" href="{% url 'halo_export_zip' item.id %}">Metadata TAR</a>
-                                <a class="btn btn-sm btn-pace-sky" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Frames TAR</a>
+                                <a class="btn btn-sm btn-pace-mint py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}">Meta TAR</a>
+                                <a class="btn btn-sm btn-pace-sky py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Frames TAR</a>
                                 {% endif %}
                                 {% if item.raw_video_present %}
-                                <a class="btn btn-sm btn-pace-primary" href="{% url 'halo_export_zip' item.id %}?include_video=1">Full + Video TAR</a>
+                                <a class="btn btn-sm btn-pace-primary py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}?include_video=1">+Video TAR</a>
                                 {% endif %}
                             </div>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="9" class="text-center text-muted py-4">No HALO sessions available yet.</td>
+                        <td colspan="5" class="text-center text-muted py-4">No HALO sessions available yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-    </div>
     </div>
 </div>
 {% endblock %}
