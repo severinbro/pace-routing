@@ -20,7 +20,42 @@
     </div>
     {% endif %}
     <div class="row g-3 mb-3">
-        
+        <!-- Card 1: SENSE System & Sync -->
+        <div class="col-md-4">
+            <div class="pace-card h-100 p-4">
+                <div class="pace-section-title">
+                    <div class="pace-icon-tile pace-icon-tile-mint"><i class="bi bi-cpu"></i></div>
+                    System &amp; Sync
+                </div>
+                <div class="d-flex flex-column gap-1">
+                    <div class="pace-data-row">
+                        <span class="label">Status</span>
+                        <span class="value" id="sense-sys-status">--</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">Recording</span>
+                        <span class="value" id="sense-sys-stage">--</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">Clock Sync (UTC)</span>
+                        <span class="value" id="sense-sys-ntp">--</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">UTC Offset</span>
+                        <span class="value" id="sense-sys-offset">--</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">Storage Free</span>
+                        <span class="value"><span id="sense-sys-free">--</span> GiB</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">CPU / Temp</span>
+                        <span class="value" id="sense-sys-cpu">--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="col-md-4">
             <div class="pace-card h-100 p-4">
                 <div class="pace-section-title">
@@ -399,7 +434,76 @@
             .catch(err => console.error("Error fetching sensor data:", err));
     }
 
-    // Start polling every second
+    const senseSystemUrl = '{% url "sense_system_status" %}';
+    let senseSysInFlight = false;
+    function updateSenseSystem() {
+        if (document.hidden || senseSysInFlight) {
+            return;
+        }
+        senseSysInFlight = true;
+        fetch(senseSystemUrl, { credentials: 'same-origin' })
+            .then(res => res.json())
+            .then(data => {
+                const statusEl = document.getElementById('sense-sys-status');
+                statusEl.textContent = 'Online';
+                statusEl.className = 'value text-success';
+
+                const stageEl = document.getElementById('sense-sys-stage');
+                if (!data.recording_available) {
+                    stageEl.textContent = 'Unavailable';
+                } else if (data.collect_mode === true) {
+                    stageEl.textContent = 'Recording';
+                } else if (data.collect_mode === false) {
+                    stageEl.textContent = 'Idle';
+                } else {
+                    stageEl.textContent = '--';
+                }
+
+                const ts = data.time_sync || {};
+                const ntpEl = document.getElementById('sense-sys-ntp');
+                if (ts.synchronized === true) {
+                    ntpEl.textContent = ts.delay_ms != null ? ('Synced (' + Number(ts.delay_ms).toFixed(2) + ' ms)') : 'Synced';
+                    ntpEl.className = 'value text-success';
+                } else if (ts.synchronized === false) {
+                    ntpEl.textContent = 'Unsynced';
+                    ntpEl.className = 'value text-warning';
+                } else {
+                    ntpEl.textContent = '--';
+                    ntpEl.className = 'value';
+                }
+                const offsetEl = document.getElementById('sense-sys-offset');
+                offsetEl.textContent = ts.offset_ms != null
+                    ? ((ts.offset_ms >= 0 ? '+' : '') + Number(ts.offset_ms).toFixed(2) + ' ms')
+                    : '--';
+
+                const sys = data.system || {};
+                document.getElementById('sense-sys-free').textContent = sys.disk_free_bytes != null
+                    ? (sys.disk_free_bytes / 1073741824).toFixed(1)
+                    : '--';
+                const cpuParts = [];
+                if (sys.cpu_percent != null) cpuParts.push(Number(sys.cpu_percent).toFixed(0) + ' %');
+                if (sys.cpu_temp_c != null) cpuParts.push(Number(sys.cpu_temp_c).toFixed(1) + ' °C');
+                document.getElementById('sense-sys-cpu').textContent = cpuParts.join(' · ') || '--';
+            })
+            .catch(() => {
+                const statusEl = document.getElementById('sense-sys-status');
+                statusEl.textContent = 'Offline';
+                statusEl.className = 'value text-danger';
+            })
+            .finally(() => {
+                senseSysInFlight = false;
+            });
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            updateSenseSystem();
+        }
+    });
+
+    // Start polling
+    updateSenseSystem();
     setInterval(updateData, 1000);
+    setInterval(updateSenseSystem, 5000);
 </script>
 {% endblock %}
