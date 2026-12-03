@@ -57,9 +57,9 @@ def read_live_telemetry(max_age=5.0):
     return payload
 
 
-def probe_i2c(address):
+def probe_i2c(address, bus_num=1):
     try:
-        with open('/dev/i2c-1', 'rb', buffering=0) as bus:
+        with open(f'/dev/i2c-{bus_num}', 'rb', buffering=0) as bus:
             fcntl.ioctl(bus.fileno(), 0x0703, address)
             return bool(bus.read(1))
     except OSError:
@@ -77,12 +77,14 @@ def readiness():
     thermal = config.get('THERMAL_DEVICE', '')
     free = shutil.disk_usage(DATA).free
     live = read_live_telemetry(max_age=3.0)
+    imu_bus = int(config.get('IMU_I2C_BUS', '1'))
+    light_bus = int(config.get('LIGHT_I2C_BUS', '1'))
     live_imu_ok = isinstance(live.get('imu'), dict) and live['imu'].get('utc_ns') is not None
     live_light_ok = isinstance(live.get('light'), dict) and live['light'].get('lux') is not None
     checks = {
         'stereo_cameras': {'ok': camera_count >= 2, 'detail': f'{camera_count} of 2 detected'},
-        'imu': {'ok': config.get('IMU_ENABLED') == 'true' and (live_imu_ok or probe_i2c(int(config.get('IMU_ADDRESS', '0x4a'), 0))), 'detail': 'BNO085 I²C probe'},
-        'light': {'ok': config.get('LIGHT_ENABLED') == 'true' and (live_light_ok or probe_i2c(int(config.get('LIGHT_ADDRESS', '0x23'), 0))), 'detail': 'BH1750 I²C probe'},
+        'imu': {'ok': config.get('IMU_ENABLED') == 'true' and (live_imu_ok or probe_i2c(int(config.get('IMU_ADDRESS', '0x4a'), 0), imu_bus)), 'detail': f'BNO085 I²C bus {imu_bus}'},
+        'light': {'ok': config.get('LIGHT_ENABLED') == 'true' and (live_light_ok or probe_i2c(int(config.get('LIGHT_ADDRESS', '0x23'), 0), light_bus)), 'detail': f'BH1750 I²C bus {light_bus}'},
         'thermal': {'ok': config.get('THERMAL_ENABLED') == 'true' and bool(thermal) and Path(thermal).exists(), 'detail': thermal or 'not configured'},
         'time_sync': {'ok': run('timedatectl', 'show', '-p', 'NTPSynchronized', '--value').stdout.strip() == 'yes', 'detail': 'SENSE NTP'},
         'disk': {'ok': free >= MIN_START, 'detail': f'{free / 1024**3:.1f} GiB free; 5 GiB required'},

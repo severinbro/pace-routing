@@ -102,6 +102,61 @@ class LiveTelemetryTests(unittest.TestCase):
                 self.assertEqual(stale["light"]["source"], "latest_session")
                 self.assertAlmostEqual(stale["light"]["lux"], 12.5)
 
+    def test_probe_i2c_and_readiness_use_configured_light_bus(self):
+        controller = _load_controller()
+        opened_paths = []
+
+        class _FakeBus:
+            def fileno(self):
+                return 0
+
+            def read(self, _n):
+                return b"\x01"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_open(path, *args, **kwargs):
+            opened_paths.append(path)
+            return _FakeBus()
+
+        with patch("builtins.open", side_effect=fake_open), \
+             patch.object(controller.fcntl, "ioctl", return_value=0):
+            self.assertTrue(controller.probe_i2c(0x23, bus_num=3))
+        self.assertEqual(opened_paths, ["/dev/i2c-3"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config").mkdir()
+            (root / "data").mkdir()
+            (root / "config/capture.env").write_text(
+                "IMU_ENABLED=true\nIMU_I2C_BUS=1\nIMU_ADDRESS=0x4a\n"
+                "LIGHT_ENABLED=true\nLIGHT_I2C_BUS=3\nLIGHT_ADDRESS=0x23\n"
+                "THERMAL_ENABLED=false\n",
+                encoding="utf-8",
+            )
+            fake_cam = type("Cam", (), {"stdout": "0 : imx\n1 : imx\n", "stderr": ""})()
+            fake_ntp = type("Ntp", (), {"stdout": "yes\n", "stderr": ""})()
+            probed = []
+
+            def fake_probe(address, bus_num=1):
+                probed.append((address, bus_num))
+                return True
+
+            with patch.object(controller, "ROOT", root), \
+                 patch.object(controller, "DATA", root / "data"), \
+                 patch.object(controller, "read_live_telemetry", return_value={}), \
+                 patch.object(controller, "run", side_effect=[fake_cam, fake_ntp]), \
+                 patch.object(controller, "probe_i2c", side_effect=fake_probe):
+                ready = controller.readiness()
+
+            self.assertIn((0x4A, 1), probed)
+            self.assertIn((0x23, 3), probed)
+            self.assertEqual(ready["checks"]["light"]["detail"], "BH1750 I²C bus 3")
+
 
 if __name__ == "__main__":
     unittest.main()

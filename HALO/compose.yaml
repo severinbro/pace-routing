@@ -98,6 +98,7 @@ services:
       - "${PACE_I2C_GID:-994}"
     devices:
       - /dev/i2c-1:/dev/i2c-1
+      - "${PACE_LIGHT_I2C_DEVICE:-/dev/i2c-3}:${PACE_LIGHT_I2C_DEVICE:-/dev/i2c-3}"
     volumes:
       - ${PACE_DATA_DIR:-./data}:/data
       - ${PACE_CONFIG_FILE:-./config/capture.env}:/etc/halo-camera/capture.env:ro

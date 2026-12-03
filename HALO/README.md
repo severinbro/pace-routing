@@ -254,7 +254,11 @@ Timed recordings are not automatically deleted, so monitor available disk space.
 
 The capture container needs camera, DMA, and I²C device access, so run it on
 the camera Pi. Redis is reachable only on this Compose network; no host port is
-published.
+published. When separating the external BH1750FVI onto software I²C bus 3 on
+pins 14–17 (`dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=22,i2c_gpio_scl=23,i2c_gpio_delay_us=2`
+in `/boot/firmware/config.txt`), set `LIGHT_I2C_BUS=3` in `config/capture.env`
+and `PACE_LIGHT_I2C_DEVICE=/dev/i2c-3` in `.env` so the `telemetry` container
+also mounts `/dev/i2c-3`.
 
 ## Transfer to SENSE
 
