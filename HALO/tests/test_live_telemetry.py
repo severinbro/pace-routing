@@ -190,6 +190,15 @@ class LiveTelemetryTests(unittest.TestCase):
                 res2 = controller.status()
             self.assertEqual(res2["stage"], "uploading")
 
+    def test_yyyymmdd_time_halo_session_id_is_valid(self):
+        import session_queue
+        import upload_sessions
+        controller = _load_controller()
+        for candidate in ("20261203_093512_halo", "20261203_093512_halo_1"):
+            self.assertRegex(candidate, controller.SESSION_RE)
+            self.assertRegex(candidate, session_queue.SESSION_NAME)
+            self.assertRegex(candidate, upload_sessions.SESSION_RE)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -54,8 +54,13 @@ fi
 ensure_data_dirs
 load_camera_args
 
-host_name="$(hostname -s | tr -cd 'A-Za-z0-9._-')"
-session_id="$(date -u +'%Y%m%dT%H%M%S.%3NZ')-${host_name:-pi}-$$"
+base_session_id="$(date -u +'%Y%m%d_%H%M%S')_halo"
+session_id="$base_session_id"
+suffix=1
+while [[ -e "$DATA_ROOT/sessions/$session_id" || -e "$DATA_ROOT/sessions/.${session_id}.partial" ]]; do
+  session_id="${base_session_id}_${suffix}"
+  suffix=$((suffix + 1))
+done
 partial_dir="$DATA_ROOT/sessions/.${session_id}.partial"
 session_dir="$DATA_ROOT/sessions/$session_id"
 mkdir -p -- "$partial_dir/video" "$partial_dir/logs"
