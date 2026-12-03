@@ -159,16 +159,21 @@
                     <div class="col-md-6 border-end border-3">
                         <h6 class="text-center text-muted small text-uppercase">Acceleration (m/s²)</h6>
                         <div style="height: 200px;"><canvas id="accelChart"></canvas></div>
+                        <div class="row text-center mt-3 g-2">
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Acc X</small><span class="fw-bold fs-5" id="accX">--</span> m/s²</div>
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Acc Y</small><span class="fw-bold fs-5" id="accY">--</span> m/s²</div>
+                            <div class="col-4"><small class="text-muted d-block">Acc Z</small><span class="fw-bold fs-5" id="accZ">--</span> m/s²</div>
+                        </div>
                     </div>
                     <div class="col-md-6">
                         <h6 class="text-center text-muted small text-uppercase">Rotation (Degrees)</h6>
                         <div style="height: 200px;"><canvas id="gyroChart"></canvas></div>
+                        <div class="row text-center mt-3 g-2">
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Pitch (X)</small><span class="fw-bold fs-5" id="angPitch">--</span>°</div>
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Roll (Y)</small><span class="fw-bold fs-5" id="angRoll">--</span>°</div>
+                            <div class="col-4"><small class="text-muted d-block">Yaw (Z)</small><span class="fw-bold fs-5" id="angYaw">--</span>°</div>
+                        </div>
                     </div>
-                </div>
-                <div class="row text-center mt-3 g-2">
-                    <div class="col-4 border-end border-3"><small class="text-muted d-block">Pitch (X)</small><span class="fw-bold fs-5" id="angPitch">--</span>°</div>
-                    <div class="col-4 border-end border-3"><small class="text-muted d-block">Roll (Y)</small><span class="fw-bold fs-5" id="angRoll">--</span>°</div>
-                    <div class="col-4"><small class="text-muted d-block">Yaw (Z)</small><span class="fw-bold fs-5" id="angYaw">--</span>°</div>
                 </div>
             </div>
         </div>
@@ -270,6 +275,9 @@
         }
 
         if (imu) {
+            setText('accX', imu.accel_x != null ? Number(imu.accel_x).toFixed(2) : '--');
+            setText('accY', imu.accel_y != null ? Number(imu.accel_y).toFixed(2) : '--');
+            setText('accZ', imu.accel_z != null ? Number(imu.accel_z).toFixed(2) : '--');
             setText('angPitch', imu.pitch_deg != null ? Number(imu.pitch_deg).toFixed(1) : '--');
             setText('angRoll', imu.roll_deg != null ? Number(imu.roll_deg).toFixed(1) : '--');
             setText('angYaw', imu.yaw_deg != null ? Number(imu.yaw_deg).toFixed(1) : '--');
