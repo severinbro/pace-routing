@@ -22,6 +22,5 @@ if ! flock -n 9; then
   exit 1
 fi
 
-bash control/warm_cameras.sh
 sudo docker compose up -d --no-build --pull never redis extractor uploader
-sudo docker compose run --rm --no-deps --pull never capture once "$duration"
+bash control/capture_with_retry.sh sudo docker compose run --rm --no-deps --pull never capture once "$duration"
