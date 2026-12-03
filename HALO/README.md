@@ -14,6 +14,7 @@ is `<halo-user>@10.42.10.2`.
 ```bash
 sudo install -m 644 config/99-halo-redis.conf /etc/sysctl.d/99-halo-redis.conf
 sudo sysctl -p /etc/sysctl.d/99-halo-redis.conf
+sudo install -m 755 config/90-halo-timesync /etc/NetworkManager/dispatcher.d/
 sudo docker compose up -d --no-build redis extractor uploader
 bash ./record.sh 120
 sudo docker compose logs -f extractor
@@ -88,6 +89,9 @@ contains the encoder's first-frame UTC time for each camera.
 The first capture after every cold boot fails on both CSI ports
 (`Failed to start media pipeline: -32`, rpicam `failed to start camera`);
 later starts work, and a host-side camera warm-up does not prevent it.
+Neither does a capture image with the host's own camera stack (Debian
+trixie, libcamera 0.8, rpicam-apps 1.15; tested on 4 cold boots in
+December 2026), nor syncing the clock before the first start.
 `control/capture_with_retry.sh` therefore retries a capture up to twice,
 3 s apart, when the cameras fail to start within 30 s and no stop was
 requested. It writes the failed attempt's camera errors to
@@ -363,6 +367,16 @@ SENSE at `10.42.10.1` over NTP (UDP 123). The persistent configuration is
 [Time]
 NTP=10.42.10.1
 FallbackNTP=
+```
+
+`systemd-timesyncd` tries once at boot, before the PACE Wi-Fi is connected,
+and then waits `PollIntervalMaxSec` (64 s) before retrying, so HALO's clock
+stayed unsynced (and **Start recording** blocked) for about a minute after every
+boot. A NetworkManager dispatcher hook restarts timesyncd as soon as Wi-Fi is
+up; HALO then syncs about 10 s after boot:
+
+```bash
+sudo install -m 755 config/90-halo-timesync /etc/NetworkManager/dispatcher.d/
 ```
 
 Check with `timedatectl show -p NTPSynchronized` and
