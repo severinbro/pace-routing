@@ -39,7 +39,7 @@
     <div class="border rounded p-3 mb-3">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
-          <strong class="small text-uppercase">Operation mode</strong>
+          <strong class="small text-uppercase"><i class="bi bi-sliders2 text-primary me-1"></i>Operation mode</strong>
           <span id="halo-mode-badge" class="badge bg-primary ms-2">Live SemSeg</span>
           <small id="halo-mode-desc" class="d-block text-muted mt-1">Streams RGB frames + IMU live to SENSE AI-HAT and transfers finished sessions.</small>
         </div>
@@ -110,7 +110,30 @@
     el('halo-mode-desc').textContent=mode==='sfm_local'
       ?'Stores all raw stereo videos, frames, IMU, light and thermal data locally on HALO (no live upload, no auto-transfer or cleanup).'
       :'Streams RGB frames + IMU live to SENSE AI-HAT and transfers finished sessions to SENSE.';
-    el('halo-checks').replaceChildren(...Object.entries(ready.checks||{}).map(([name,check])=>{const col=document.createElement('div');col.className='col-sm-6 col-lg-4';const card=document.createElement('div');card.className='border rounded p-2 h-100';const label=document.createElement('strong');label.className=check.ok?'text-success':'text-danger';label.textContent=(check.ok?'● ':'● ')+name.replaceAll('_',' ');const detail=document.createElement('small');detail.className='d-block text-muted';detail.textContent=check.detail;card.append(label,detail);col.append(card);return col}));
+    const checkMeta={
+      stereo_cameras:{icon:'bi-camera-video',label:'Stereo cameras'},
+      imu:{icon:'bi-activity',label:'IMU'},
+      light:{icon:'bi-brightness-high',label:'Light'},
+      thermal:{icon:'bi-thermometer-half',label:'Thermal'},
+      time_sync:{icon:'bi-clock-history',label:'Time sync'},
+      power:{icon:'bi-lightning-charge',label:'Power (5V)'},
+      disk:{icon:'bi-hdd',label:'Storage'}
+    };
+    el('halo-checks').replaceChildren(...Object.entries(ready.checks||{}).map(([name,check])=>{
+      const meta=checkMeta[name]||{icon:'bi-check-circle',label:name.replaceAll('_',' ')};
+      const col=document.createElement('div');col.className='col-sm-6 col-lg-4';
+      const card=document.createElement('div');card.className='border rounded p-2 h-100';
+      const head=document.createElement('div');head.className='d-flex justify-content-between align-items-center gap-2';
+      const left=document.createElement('strong');left.className='d-inline-flex align-items-center gap-1 small '+(check.ok?'text-success':'text-danger');
+      const icon=document.createElement('i');icon.className='bi '+meta.icon;
+      const text=document.createElement('span');text.textContent=meta.label;
+      left.append(icon,text);
+      const badge=document.createElement('span');badge.className='badge '+(check.ok?'bg-success':'bg-danger');
+      badge.textContent=check.ok?'OK':'Check';
+      head.append(left,badge);
+      const detail=document.createElement('small');detail.className='d-block text-muted mt-1';detail.textContent=check.detail;
+      card.append(head,detail);col.append(card);return col;
+    }));
     const transfers=result.transfers||[];
     const transfer=transfers.find(item=>['receiving','verifying'].includes(item.state));
     const latestTransfer=transfers[0]||null;

@@ -55,32 +55,11 @@
   <div class="pace-card p-4 mb-3">
     <h2 class="pace-section-title"><span class="pace-icon-tile pace-icon-tile-mint"><i class="bi bi-record-circle"></i></span> Recording control</h2>
     <p class="text-muted">Request sensor recording when the SENSE sensor worker and database writer are running. Shutting down SENSE disconnects PACE Wi-Fi and the web interface.</p>
+    <div id="sense-checks" class="row g-2 mb-3"></div>
     <div class="d-flex gap-2 flex-wrap">
       <button type="button" id="sense-start" class="btn btn-pace-mint" disabled><i class="bi bi-play-fill"></i> Start recording</button>
       <button type="button" id="sense-stop" class="btn btn-pace-primary" disabled><i class="bi bi-stop-fill"></i> Stop recording</button>
       <button type="button" id="sense-poweroff" class="btn btn-outline-danger ms-auto"><i class="bi bi-power"></i> Power off SENSE</button>
-    </div>
-    <div id="sense-time-sync" class="border rounded p-3 mt-3">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
-          <i class="bi bi-clock-history text-primary"></i>
-          <strong class="small text-uppercase">Time Sync (SENSE → UTC)</strong>
-          <span id="sense-ntp-badge" class="badge bg-secondary">Checking…</span>
-        </div>
-        <div id="sense-ntp-delay" class="fw-bold font-monospace">—</div>
-      </div>
-      <small id="sense-ntp-detail" class="text-muted">Waiting for NTP status…</small>
-    </div>
-    <div id="sense-power" class="border rounded p-3 mt-3">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
-          <i class="bi bi-lightning-charge text-warning"></i>
-          <strong class="small text-uppercase">Power (5V)</strong>
-          <span id="sense-power-badge" class="badge bg-secondary">Checking…</span>
-        </div>
-        <div id="sense-power-voltage" class="fw-bold font-monospace">—</div>
-      </div>
-      <small id="sense-power-detail" class="text-muted">Waiting for PMIC status…</small>
     </div>
     <div id="sense-message" class="mt-3 fw-bold" role="status"></div>
   </div>
@@ -209,49 +188,111 @@
         : 'Storage usage';
 
       const ts = data.time_sync || {};
-      const ntpBadge = el('sense-ntp-badge');
-      const ntpDelay = el('sense-ntp-delay');
-      const ntpDetail = el('sense-ntp-detail');
+      const pwr = data.power || {};
+      const campaign = data.campaign || {};
+
+      let ntpTone = 'secondary', ntpBadge = 'Unavailable', ntpDetail = 'NTP status unavailable';
       if (ts.synchronized === true) {
-        ntpBadge.textContent = 'Synced';
-        ntpBadge.className = 'badge bg-success';
-        ntpDelay.textContent = ts.delay_ms != null ? ('Delay: ' + Number(ts.delay_ms).toFixed(2) + ' ms') : 'Synced';
+        ntpTone = 'success';
+        ntpBadge = ts.delay_ms != null ? (Number(ts.delay_ms).toFixed(2) + ' ms') : 'Synced';
         const parts = [];
         if (ts.offset_ms != null) parts.push('Offset: ' + (ts.offset_ms >= 0 ? '+' : '') + Number(ts.offset_ms).toFixed(2) + ' ms');
-        if (ts.server) parts.push('Server: ' + ts.server + (ts.stratum != null ? ' (Stratum ' + ts.stratum + ')' : ''));
-        ntpDetail.textContent = parts.join(' · ') || 'Synchronized to UTC';
+        if (ts.server) parts.push(ts.server + (ts.stratum != null ? ' (S' + ts.stratum + ')' : ''));
+        ntpDetail = parts.join(' · ') || 'Synchronized to UTC';
       } else if (ts.synchronized === false) {
-        ntpBadge.textContent = 'Unsynced';
-        ntpBadge.className = 'badge bg-warning text-dark';
-        ntpDelay.textContent = ts.delay_ms != null ? ('Delay: ' + Number(ts.delay_ms).toFixed(2) + ' ms') : '—';
-        ntpDetail.textContent = ts.server ? ('Offline / waiting for NTP (' + ts.server + ')') : 'Offline / no upstream UTC NTP server reachable';
-      } else {
-        ntpBadge.textContent = 'Unavailable';
-        ntpBadge.className = 'badge bg-secondary';
-        ntpDelay.textContent = '—';
-        ntpDetail.textContent = 'NTP status unavailable';
+        ntpTone = 'warning';
+        ntpBadge = 'Unsynced';
+        ntpDetail = ts.server ? ('Waiting for NTP (' + ts.server + ')') : 'Offline / no upstream UTC NTP';
       }
 
-      const pwr = data.power || {};
-      const pwrBadge = el('sense-power-badge');
-      const pwrVolt = el('sense-power-voltage');
-      const pwrDetail = el('sense-power-detail');
+      let pwrTone = 'secondary', pwrBadge = 'Unavailable', pwrDetail = pwr.detail || 'PMIC status unavailable';
       if (pwr.ok === true) {
-        pwrBadge.textContent = 'OK';
-        pwrBadge.className = 'badge bg-success';
-        pwrVolt.textContent = pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'OK';
-        pwrDetail.textContent = pwr.throttled ? ('PMIC throttled=' + pwr.throttled) : pwr.detail;
+        pwrTone = 'success';
+        pwrBadge = pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'OK';
+        pwrDetail = pwr.throttled ? ('PMIC throttled=' + pwr.throttled) : (pwr.detail || '5V input OK');
       } else if (pwr.ok === false) {
-        pwrBadge.textContent = 'Warning';
-        pwrBadge.className = 'badge bg-danger';
-        pwrVolt.textContent = pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'Undervoltage';
-        pwrDetail.textContent = pwr.detail || 'Undervoltage detected';
-      } else {
-        pwrBadge.textContent = 'Unavailable';
-        pwrBadge.className = 'badge bg-secondary';
-        pwrVolt.textContent = '—';
-        pwrDetail.textContent = pwr.detail || 'PMIC status unavailable';
+        pwrTone = 'danger';
+        pwrBadge = pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'Warning';
+        pwrDetail = pwr.detail || 'Undervoltage detected';
       }
+
+      const diskOk = sys.disk_free_bytes != null ? (sys.disk_free_bytes >= 5 * 1073741824) : null;
+      const checks = [
+        {
+          icon: 'bi-cpu',
+          label: 'Sensor worker',
+          tone: available && statusKnown ? 'success' : 'danger',
+          badge: !available ? 'Unavailable' : (!statusKnown ? 'Error' : (collecting ? 'Recording' : 'Ready')),
+          detail: !available ? 'Hardware recording disabled' : (collecting ? 'DB persistence requested' : 'Worker ready · live preview'),
+        },
+        {
+          icon: 'bi-clock-history',
+          label: 'Time sync (UTC)',
+          tone: ntpTone,
+          badge: ntpBadge,
+          detail: ntpDetail,
+        },
+        {
+          icon: 'bi-lightning-charge',
+          label: 'Power (5V)',
+          tone: pwrTone,
+          badge: pwrBadge,
+          detail: pwrDetail,
+        },
+        {
+          icon: 'bi-hdd',
+          label: 'Storage',
+          tone: diskOk === true ? 'success' : (diskOk === false ? 'danger' : 'secondary'),
+          badge: sys.disk_free_bytes != null ? (gib(sys.disk_free_bytes) + ' free') : '—',
+          detail: (sys.disk_used_bytes != null && sys.disk_total_bytes != null)
+            ? (gib(sys.disk_used_bytes) + ' / ' + gib(sys.disk_total_bytes) + ' (' + diskPct.toFixed(0) + '%)')
+            : 'Storage usage unavailable',
+        },
+        {
+          icon: 'bi-map',
+          label: 'Offline map',
+          tone: data.mbtiles_available ? 'success' : 'warning',
+          badge: data.mbtiles_available ? 'Ready' : 'Missing',
+          detail: data.mbtiles_available ? 'MBTiles basemap loaded' : 'No offline MBTiles found',
+        },
+        {
+          icon: 'bi-flag',
+          label: 'Campaign',
+          tone: campaign.active ? 'primary' : 'secondary',
+          badge: campaign.active ? ('Stop ' + (campaign.current_stop || 0) + '/' + (campaign.total_stops || 0)) : 'Idle',
+          detail: campaign.active
+            ? ((campaign.submitted_stops || []).length + ' stop(s) submitted')
+            : 'No active route campaign',
+        },
+      ];
+
+      const toneText = { success: 'text-success', danger: 'text-danger', warning: 'text-warning', primary: 'text-primary', secondary: 'text-secondary' };
+      const toneBadge = { success: 'bg-success', danger: 'bg-danger', warning: 'bg-warning text-dark', primary: 'bg-primary', secondary: 'bg-secondary' };
+      el('sense-checks').replaceChildren(...checks.map(item => {
+        const col = document.createElement('div');
+        col.className = 'col-sm-6 col-lg-4';
+        const card = document.createElement('div');
+        card.className = 'border rounded p-2 h-100';
+        const head = document.createElement('div');
+        head.className = 'd-flex justify-content-between align-items-center gap-2';
+        const left = document.createElement('strong');
+        left.className = 'd-inline-flex align-items-center gap-1 small ' + (toneText[item.tone] || 'text-secondary');
+        const icon = document.createElement('i');
+        icon.className = 'bi ' + item.icon;
+        const text = document.createElement('span');
+        text.textContent = item.label;
+        left.append(icon, text);
+        const badge = document.createElement('span');
+        badge.className = 'badge ' + (toneBadge[item.tone] || 'bg-secondary');
+        badge.textContent = item.badge;
+        head.append(left, badge);
+        const det = document.createElement('small');
+        det.className = 'd-block text-muted mt-1';
+        det.textContent = item.detail;
+        card.append(head, det);
+        col.append(card);
+        return col;
+      }));
     } catch (err) {
       el('sense-start').disabled = true;
       el('sense-stop').disabled = true;
