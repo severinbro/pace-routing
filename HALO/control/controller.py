@@ -322,7 +322,15 @@ def status():
         if stage in ('recording', 'starting', 'finalizing'):
             stage = 'failed'
         elif stage == 'processing' and items:
-            stage = items[0]['stage']
+            current = next((x for x in items if x['id'] == state.get('session_id')), items[0])
+            stage = current['stage']
+            if stage == 'transferred':
+                stage = 'idle'
+                state['stage'] = 'idle'
+                try:
+                    atomic_json(STATE, state)
+                except OSError:
+                    pass
     return {'online': True, 'recording_active': running, 'stage': stage,
             'session_id': state.get('session_id'), 'stop_reason': state.get('stop_reason'),
             'error': state.get('error'), 'readiness': readiness(),

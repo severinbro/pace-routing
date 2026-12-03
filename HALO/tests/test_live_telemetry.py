@@ -157,6 +157,39 @@ class LiveTelemetryTests(unittest.TestCase):
             self.assertIn((0x23, 3), probed)
             self.assertEqual(ready["checks"]["light"]["detail"], "BH1750 I²C bus 3")
 
+    def test_status_returns_idle_after_transfer_complete(self):
+        controller = _load_controller()
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            data.mkdir()
+            state_file = data / "ui-state.json"
+            state_file.write_text(
+                json.dumps({"stage": "processing", "session_id": "S1"}),
+                encoding="utf-8",
+            )
+            with patch.object(controller, "STATE", state_file), \
+                 patch.object(controller, "active", return_value=False), \
+                 patch.object(controller, "sessions", return_value=[{"id": "S1", "stage": "transferred"}]), \
+                 patch.object(controller, "readiness", return_value={}), \
+                 patch.object(controller, "telemetry", return_value={}), \
+                 patch.object(controller, "system_metrics", return_value={}):
+                res = controller.status()
+            self.assertEqual(res["stage"], "idle")
+            self.assertEqual(json.loads(state_file.read_text(encoding="utf-8"))["stage"], "idle")
+
+            state_file.write_text(
+                json.dumps({"stage": "processing", "session_id": "S1"}),
+                encoding="utf-8",
+            )
+            with patch.object(controller, "STATE", state_file), \
+                 patch.object(controller, "active", return_value=False), \
+                 patch.object(controller, "sessions", return_value=[{"id": "S1", "stage": "uploading"}]), \
+                 patch.object(controller, "readiness", return_value={}), \
+                 patch.object(controller, "telemetry", return_value={}), \
+                 patch.object(controller, "system_metrics", return_value={}):
+                res2 = controller.status()
+            self.assertEqual(res2["stage"], "uploading")
+
 
 if __name__ == "__main__":
     unittest.main()
