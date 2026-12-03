@@ -62,8 +62,9 @@ services:
       redis:
         condition: service_healthy
     cpus: 1.0
+    init: true
     restart: unless-stopped
-    stop_grace_period: 30s
+    stop_grace_period: 5s
 
   uploader:
     image: halo-camera-capture:local
@@ -86,8 +87,9 @@ services:
       extractor:
         condition: service_started
     cpus: 0.5
+    init: true
     restart: unless-stopped
-    stop_grace_period: 30s
+    stop_grace_period: 5s
 
   telemetry:
     image: halo-camera-capture:local
@@ -106,5 +108,6 @@ services:
     environment:
       HOME: /tmp
     cpus: 0.25
+    init: true
     restart: unless-stopped
     stop_grace_period: 5s
