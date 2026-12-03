@@ -4,10 +4,11 @@
 #
 # The first capture after a cold boot used to fail (rp1-cfe "Failed to start
 # media pipeline: -32", rpicam "failed to start camera") in 7 of 7 reboots on
-# 2026-12-03. Cause: the controller's readiness check ran rpicam-hello
-# --list-cameras during the camera start, which resets the media links; it
-# now reads sysfs instead. This retry stays as a safety net for other
-# transient start failures.
+# 2026-12-03. Cause: a second libcamera camera manager (the readiness check's
+# rpicam-hello --list-cameras, and the sync server started 0.5 s after the
+# client) reset the media links during the client's stream start. Readiness
+# now reads sysfs and the server waits for "Camera started!" of the client.
+# This retry stays as a safety net for other transient start failures.
 # Run from HALO/ while holding data/.record.lock.
 set -Euo pipefail
 

@@ -88,13 +88,17 @@ the client, then camera 0/left starts as the server. `capture.json` schema v2
 contains the encoder's first-frame UTC time for each camera.
 The first capture after a cold boot used to fail on one or both CSI ports
 (`Failed to start media pipeline: -32`, rpicam `failed to start camera`,
-`Failed to start streaming: Broken pipe`). The cause was the readiness check:
-it ran `rpicam-hello --list-cameras` on every status poll and right after
-**Start**, and a second libcamera camera manager resets the media links of a
-camera that capture is configuring. The slow first start after a boot made
-that window wide. Readiness now counts the image sensors from sysfs
-(`/sys/class/video4linux/v4l-subdev*/name`) and never starts libcamera; do not
-run `rpicam-*` commands on HALO while a capture is starting.
+`Failed to start streaming: Broken pipe`). Every libcamera camera manager
+resets the media links of all cameras, so a camera fails if another process
+opens libcamera between its configure and stream start. Two processes did
+that: the readiness check (`rpicam-hello --list-cameras` on every status poll
+and right after **Start**), and the left sync-server `rpicam-vid`, which was
+started a fixed 0.5 s after the right client although the client needed
+longer on the slow first start after a boot. Readiness now counts the image
+sensors from sysfs (`/sys/class/video4linux/v4l-subdev*/name`), and
+`capture_stereo.sh` starts the server only after the client logged
+`Camera started!` (`CLIENT_START_TIMEOUT_SECONDS`, default 15). Do not run
+`rpicam-*` commands on HALO while a capture is starting.
 `control/capture_with_retry.sh` stays as a safety net: it retries a capture up to twice,
 3 s apart, when the cameras fail to start within 30 s and no stop was
 requested. It writes the failed attempt's camera errors to

@@ -201,8 +201,21 @@ capture_one() {
 log "Starte Stereo-Session $session_id für ${record_duration}s."
 capture_one right "$RIGHT_CAMERA_INDEX" client "$partial_dir/video/right.mkv" "$partial_dir/logs/right.log" "${RIGHT_CAMERA_ARGV[@]}" &
 right_pid=$!
-sleep 0.5
-kill -0 "$right_pid" 2>/dev/null || die "Rechte Sync-Client-Kamera endete vor Serverstart; siehe logs/right.log."
+# Start the server only after the client camera is streaming. Each rpicam-vid
+# creates a libcamera camera manager that resets the media links of every
+# camera; if the server's starts while the client is between configure and
+# stream start, the client fails with rp1-cfe "Failed to start media pipeline:
+# -32" (Broken pipe). A fixed 0.5 s was too short on the slow first start
+# after a cold boot.
+client_wait_deadline=$((SECONDS + ${CLIENT_START_TIMEOUT_SECONDS:-15}))
+until grep -qs '^Camera started!' "$partial_dir/logs/right.log"; do
+  kill -0 "$right_pid" 2>/dev/null || die "Rechte Sync-Client-Kamera endete vor Serverstart; siehe logs/right.log."
+  if (( SECONDS >= client_wait_deadline )); then
+    kill -INT "$right_pid" 2>/dev/null || true
+    die "Rechte Sync-Client-Kamera startete nicht innerhalb von ${CLIENT_START_TIMEOUT_SECONDS:-15}s; siehe logs/right.log."
+  fi
+  sleep 0.1
+done
 capture_one left "$LEFT_CAMERA_INDEX" server "$partial_dir/video/left.mkv" "$partial_dir/logs/left.log" "${LEFT_CAMERA_ARGV[@]}" &
 left_pid=$!
 
