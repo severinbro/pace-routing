@@ -137,9 +137,7 @@ document.querySelectorAll('.halo-delete').forEach(button => {
     button.addEventListener('click', async () => {
         const sid = button.dataset.session;
         const video = button.dataset.video === '1' ? ' including its raw stereo videos' : '';
-        if (!confirm('Permanently delete session ' + sid + '?
-
-This removes the session' + video +
+        if (!confirm('Permanently delete session ' + sid + '?\n\nThis removes the session' + video +
                      ' on HALO and its transferred copy on SENSE. Exports already downloaded and segmentation results are kept. This cannot be undone.')) return;
         button.disabled = true;
         try {
