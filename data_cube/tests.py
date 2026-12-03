@@ -337,7 +337,14 @@ class PlatformNavigationTests(TestCase):
                 self.assertIn(b'pair_index', artifact_bytes)
                 bad_artifact = self.client.get(reverse('halo_export_artifact', args=[sid, 'secret.txt']))
                 self.assertEqual(bad_artifact.status_code, 400)
-                missing = self.client.get(reverse('halo_export_artifact', args=['missing-session', 'pairs.csv']))
+                # Unknown locally -> falls back to HALO; simulate HALO's 404 so the
+                # test does not depend on a live HALO dashboard.
+                from urllib.error import HTTPError
+                halo_404 = HTTPError('http://halo', 404, 'Not Found', {}, io.BytesIO(b'{"error": "session not found"}'))
+                with patch('data_cube.halo_views.urlopen', side_effect=halo_404), \
+                     override_settings(HALO_INTERNAL_TOKEN_FILE=str(root / 'token')):
+                    (root / 'token').write_text('t')
+                    missing = self.client.get(reverse('halo_export_artifact', args=['missing-session', 'pairs.csv']))
                 self.assertEqual(missing.status_code, 404)
                 zip_resp = self.client.get(reverse('halo_export_zip', args=[sid]))
                 self.assertEqual(zip_resp.status_code, 200)

@@ -743,7 +743,13 @@ def main():
     elif len(args) == 2 and args[0] == 'mode':
         result = set_mode(args[1])
     elif len(args) == 3 and args[0] == 'export':
-        export_stream(args[1], args[2])
+        # stdout is the file body: any byte on it is streamed to the user as the
+        # export. Report failures on stderr only, so SENSE answers 404/503.
+        try:
+            export_stream(args[1], args[2])
+        except Exception as exc:
+            sys.stderr.write(str(exc)[:400] + '\n')
+            raise SystemExit(1)
         return
     elif len(args) == 4 and args[0] == 'cleanup':
         result = cleanup(args[1], args[2], args[3])

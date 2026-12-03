@@ -169,6 +169,22 @@ class LiveTelemetryTests(unittest.TestCase):
             self.assertIs(ready["checks"]["thermal"]["required"], False)
             self.assertTrue(ready["ready"], {k: v for k, v in ready["checks"].items() if not v["ok"]})
 
+    def test_export_errors_go_to_stderr_not_the_file_stream(self):
+        import io
+        controller = _load_controller()
+        with tempfile.TemporaryDirectory() as tmp:
+            stdout = type("Out", (), {"buffer": io.BytesIO()})()
+            stderr = io.StringIO()
+            with patch.object(controller, "SESSIONS", Path(tmp)), \
+                 patch.object(controller.sys, "argv", ["controller.py", "export", "missing-session", "pairs.csv"]), \
+                 patch.object(controller.sys, "stdout", stdout), \
+                 patch.object(controller.sys, "stderr", stderr):
+                with self.assertRaises(SystemExit) as exit_info:
+                    controller.main()
+            self.assertEqual(exit_info.exception.code, 1)
+            self.assertEqual(stdout.buffer.getvalue(), b"")
+            self.assertIn("session not found", stderr.getvalue())
+
     def test_thermal_check_is_optional_in_every_state(self):
         controller = _load_controller()
         with tempfile.TemporaryDirectory() as tmp:
