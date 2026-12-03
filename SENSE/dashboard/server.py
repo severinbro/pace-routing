@@ -186,6 +186,19 @@ class Handler(BaseHTTPRequestHandler):
             except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
                 self.respond(503, {'error': str(exc)[:200]})
             return
+        if path.startswith('/internal/mode/'):
+            if not self.internal_authorized():
+                return
+            mode = path[len('/internal/mode/'):]
+            if mode not in ('live_semseg', 'sfm_local'):
+                self.respond(400, {'error': 'Invalid mode'})
+                return
+            try:
+                result = halo_command('mode', mode)
+                self.respond(409 if result.get('error') else 200, result)
+            except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+                self.respond(503, {'error': str(exc)[:200]})
+            return
         self.respond(404, {'error': 'Not found'})
 
 

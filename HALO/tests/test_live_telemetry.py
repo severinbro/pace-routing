@@ -240,6 +240,38 @@ class LiveTelemetryTests(unittest.TestCase):
             self.assertTrue(idle_res["images"]["right"].startswith("data:image/jpeg;base64,"))
             self.assertIn("thermal", idle_res["errors"])
 
+    def test_mode_switch_and_local_only_session_protection(self):
+        controller = _load_controller()
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            sessions = data / "sessions"
+            sess = sessions / "20261203_110000_halo"
+            sess.mkdir(parents=True)
+            (sess / ".extraction_complete").touch()
+            (sess / ".mode_local").touch()
+            mode_file = data / "mode.json"
+            state_file = data / "ui-state.json"
+            state_file.write_text(json.dumps({"stage": "processing", "session_id": sess.name}), encoding="utf-8")
+
+            with patch.object(controller, "DATA", data), \
+                 patch.object(controller, "SESSIONS", sessions), \
+                 patch.object(controller, "MODE_FILE", mode_file), \
+                 patch.object(controller, "STATE", state_file), \
+                 patch.object(controller, "active", return_value=False), \
+                 patch.object(controller, "readiness", return_value={}), \
+                 patch.object(controller, "telemetry", return_value={}), \
+                 patch.object(controller, "system_metrics", return_value={}):
+                self.assertEqual(controller.current_mode(), "live_semseg")
+                res = controller.set_mode("sfm_local")
+                self.assertEqual(res["mode"], "sfm_local")
+                self.assertEqual(controller.current_mode(), "sfm_local")
+                self.assertEqual(controller.session_info(sess)["stage"], "local_only")
+                st = controller.status()
+                self.assertEqual(st["mode"], "sfm_local")
+                self.assertEqual(st["stage"], "idle")
+                with self.assertRaises(ValueError):
+                    controller.cleanup(sess.name, "a" * 64, "b" * 64)
+
 
 if __name__ == "__main__":
     unittest.main()

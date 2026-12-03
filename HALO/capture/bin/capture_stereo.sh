@@ -20,6 +20,18 @@ THERMAL_ENABLED="${THERMAL_ENABLED:-false}"
 LIGHT_ENABLED="${LIGHT_ENABLED:-false}"
 [[ "$LIGHT_ENABLED" == true || "$LIGHT_ENABLED" == false ]] || die "LIGHT_ENABLED muss true oder false sein."
 LIVE_SEGMENTATION_ENABLED="${LIVE_SEGMENTATION_ENABLED:-false}"
+HALO_MODE="live_semseg"
+if [[ -f "$DATA_ROOT/mode.json" ]]; then
+  parsed_mode="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode",""))' "$DATA_ROOT/mode.json" 2>/dev/null || true)"
+  if [[ "$parsed_mode" == "live_semseg" || "$parsed_mode" == "sfm_local" ]]; then
+    HALO_MODE="$parsed_mode"
+  fi
+fi
+if [[ "$HALO_MODE" == "live_semseg" ]]; then
+  LIVE_SEGMENTATION_ENABLED=true
+elif [[ "$HALO_MODE" == "sfm_local" ]]; then
+  LIVE_SEGMENTATION_ENABLED=false
+fi
 [[ "$LIVE_SEGMENTATION_ENABLED" == true || "$LIVE_SEGMENTATION_ENABLED" == false ]] || die "LIVE_SEGMENTATION_ENABLED muss true oder false sein."
 LIVE_FRAME_INTERVAL_SECONDS="${LIVE_FRAME_INTERVAL_SECONDS:-3.5}"
 export LIVE_OUTBOX_MAX_FRAMES="${LIVE_OUTBOX_MAX_FRAMES:-120}"
@@ -64,6 +76,9 @@ done
 partial_dir="$DATA_ROOT/sessions/.${session_id}.partial"
 session_dir="$DATA_ROOT/sessions/$session_id"
 mkdir -p -- "$partial_dir/video" "$partial_dir/logs"
+if [[ "$HALO_MODE" == "sfm_local" ]]; then
+  touch "$partial_dir/.mode_local"
+fi
 
 left_pid=''
 right_pid=''

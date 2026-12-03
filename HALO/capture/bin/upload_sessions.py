@@ -635,13 +635,12 @@ def worker(data_root: Path, scan_seconds: int, include_video: bool) -> int:
              os.environ.get("SENSE_TLS_NAME", "pace-sense.local"),
              os.environ.get("SENSE_HTTPS_PORT", "443"))
     stop_event = threading.Event()
-    if os.environ.get("LIVE_SEGMENTATION_ENABLED", "false").lower() == "true":
-        threading.Thread(
-            target=live_upload_loop,
-            args=(data_root, stop_event),
-            name="halo-live-uploader",
-            daemon=True,
-        ).start()
+    threading.Thread(
+        target=live_upload_loop,
+        args=(data_root, stop_event),
+        name="halo-live-uploader",
+        daemon=True,
+    ).start()
     try:
         while True:
             if has_active_partial_session(data_root):

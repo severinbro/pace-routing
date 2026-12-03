@@ -163,7 +163,7 @@ Only admin (`is_staff`) accounts may push GNSS fixes, so participant phones neve
 | `/api/update-gnss/`, `/api/toggle-collect-mode/` | Staff POST | Receive phone GNSS fixes and manage sensor collection |
 | `/data-browser/`, `/export-{csv,survey-json,weather-csv,amenities-csv}/` | Staff | Export sensor and survey data |
 | `/halo/`, `/halo/dashboard/`, `/halo/data/` | Staff | HALO controls, telemetry, and session browser |
-| `/halo/api/{status,sessions,telemetry,preview,recordings/start,recordings/stop,poweroff}/` | Staff | HALO status, live sensor telemetry, snapshot preview, and recording control |
+| `/halo/api/{status,sessions,telemetry,preview,mode,recordings/start,recordings/stop,poweroff}/` | Staff | HALO status, live sensor telemetry, snapshot preview, mode switch, and recording control |
 | `/halo/data/export-summary-csv/`, `/halo/data/<session_id>/export/{zip,<artifact>}/` | Staff | HALO session exports |
 | `/logout/`, `/admin/` | Signed in / staff | Sign out via POST / built-in Django admin |
 

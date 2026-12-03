@@ -116,7 +116,9 @@ fi
     xargs -0 sha256sum > SHA256SUMS
 )
 touch "$session_dir/.extraction_complete"
-touch "$session_dir/.transfer_pending"
+if [[ ! -f "$session_dir/.mode_local" ]]; then
+  touch "$session_dir/.transfer_pending"
+fi
 if [[ -f "$session_dir/thermal.json" ]] &&
    python3 -c 'import json,sys; sys.exit(bool(json.load(open(sys.argv[1])).get("source_error")))' "$session_dir/thermal.json"; then
   rm -f -- "$session_dir/.thermal.partial/thermal.nut"

@@ -23,6 +23,8 @@ SESSIONS = DATA / 'sessions'
 STATE = DATA / 'ui-state.json'
 STOP = DATA / '.ui_stop'
 LIVE_TELEMETRY = DATA / 'live-telemetry.json'
+MODE_FILE = DATA / 'mode.json'
+VALID_MODES = ('live_semseg', 'sfm_local')
 UNIT = 'halo-ui-record'
 MIN_START = 5 * 1024**3
 MIN_RUNNING = 4 * 1024**3
@@ -48,6 +50,22 @@ def atomic_json(path, value):
     tmp = path.with_name('.' + path.name + '.tmp')
     tmp.write_text(json.dumps(value) + '\n')
     tmp.replace(path)
+
+
+def current_mode():
+    data = load_json(MODE_FILE)
+    mode = data.get('mode')
+    return mode if mode in VALID_MODES else 'live_semseg'
+
+
+def set_mode(mode):
+    if mode not in VALID_MODES:
+        return {'error': f'Unsupported mode: {mode}'}
+    if active():
+        return {'error': 'Stop the active recording before changing mode', 'mode': current_mode()}
+    DATA.mkdir(parents=True, exist_ok=True)
+    atomic_json(MODE_FILE, {'mode': mode, 'updated_at': time.time()})
+    return {'mode': mode, 'status': status()}
 
 
 def read_live_telemetry(max_age=5.0):
@@ -146,7 +164,7 @@ def session_info(path):
     elif (path / '.transfer_pending').exists():
         stage = 'uploading'
     elif (path / '.extraction_complete').exists():
-        stage = 'extracted'
+        stage = 'local_only' if (path / '.mode_local').exists() else 'extracted'
     elif (path / '.capture_complete').exists():
         stage = 'extracting'
     else:
@@ -367,7 +385,7 @@ def status():
         elif stage == 'processing' and items:
             current = next((x for x in items if x['id'] == state.get('session_id')), items[0])
             stage = current['stage']
-            if stage == 'transferred':
+            if stage in ('transferred', 'local_only'):
                 stage = 'idle'
                 state['stage'] = 'idle'
                 try:
@@ -375,6 +393,7 @@ def status():
                 except OSError:
                     pass
     return {'online': True, 'recording_active': running, 'stage': stage,
+            'mode': current_mode(),
             'session_id': state.get('session_id'), 'stop_reason': state.get('stop_reason'),
             'error': state.get('error'), 'readiness': readiness(),
             'telemetry': telemetry(), 'system': system_metrics(), 'sessions': items}
@@ -422,6 +441,8 @@ def cleanup(session_id, digest, manifest_hash):
     folder = SESSIONS / session_id
     if not folder.is_dir() or folder.is_symlink():
         raise ValueError('session missing')
+    if (folder / '.mode_local').exists():
+        raise ValueError('session is marked local-only')
     receipt = load_json(folder / '.transfer_complete')
     if receipt and (receipt.get('session_id') != session_id or receipt.get('archive_sha256') != digest):
         raise ValueError('local receipt does not match SENSE receipt')
@@ -605,6 +626,8 @@ def main():
         result = stop()
     elif args == ['poweroff']:
         result = poweroff()
+    elif len(args) == 2 and args[0] == 'mode':
+        result = set_mode(args[1])
     elif len(args) == 4 and args[0] == 'cleanup':
         result = cleanup(args[1], args[2], args[3])
     else:

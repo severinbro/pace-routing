@@ -3,6 +3,7 @@
 HALO runs Redis, an on-demand `capture` service, a background `extractor`,
 a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
+In the HALO Controller (`/halo/`), staff can switch between **Live SemSeg (AI-HAT)** (live RGB/IMU frame streaming + transfer to SENSE) and **3D / SfM (Local on HALO)** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data locally on HALO without auto-transfer or cleanup). Planned mechanical housing improvements are tracked in [`docs/HARDWARE_REDESIGN.md`](docs/HARDWARE_REDESIGN.md).
 
 ## Setup and timed recording
 
