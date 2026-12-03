@@ -264,6 +264,19 @@ in `/boot/firmware/config.txt`), set `LIGHT_I2C_BUS=3` in `config/capture.env`
 and `PACE_LIGHT_I2C_DEVICE=/dev/i2c-3` in `.env` so the `telemetry` container
 also mounts `/dev/i2c-3`.
 
+## Delete a session
+
+On **HALO › Data & Export** (`/halo/data/`), the trash button permanently
+deletes a session after a confirmation: the session folder on HALO (raw
+videos, frames, manifests) and the transferred copy on SENSE
+(`data/incoming/<session-id>/` and `data/metrics/<session-id>.json`).
+Segmentation results stored in the SENSE database are kept. HALO must be
+online, so a session is never removed from SENSE while a HALO copy could
+still be listed or uploaded again. Sessions that are still recording,
+extracting, or uploading are refused. The SSH forced command allows the
+`delete <session-id>` verb for this; SENSE's `pace-web` mounts only
+`data/incoming/` and `data/metrics/` writable for it.
+
 ## Transfer to SENSE
 
 Staff can inspect committed frame segmentation in the main **Segmentation**

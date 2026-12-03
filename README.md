@@ -35,7 +35,7 @@ to the project Info page at `/about/`). Staff navigation provides dedicated sect
 for **SENSE** (SENSE Controller `/sense/` with recording control, saved sensor and survey tables,
 live CPU/RAM/Storage/temperature metrics & graceful poweroff, live Sensor Dashboard `/dashboard/`, and Data & Export `/data-browser/`),
 **HALO** (HALO Controller `/halo/` with recording control, live CPU/RAM/Storage/temperature metrics &
-graceful poweroff, live Sensor Dashboard `/halo/dashboard/`, and Data & Export `/halo/data/`),
+graceful poweroff, live Sensor Dashboard `/halo/dashboard/`, and Data & Export `/halo/data/` with per-session delete),
 **Segmentation** (`/segmentation/`, with committed frame metrics, source and overlay previews,
 and CSV and frame downloads), **Campaigns & Participants** (`/campaign/`, including SENSE host poweroff), and **Map** (`/map/`,
 accessible to both staff and participants — showing campaign stops, status, and live position,
@@ -165,6 +165,7 @@ Only admin (`is_staff`) accounts may push GNSS fixes, so participant phones neve
 | `/halo/`, `/halo/dashboard/`, `/halo/data/` | Staff | HALO controls, telemetry, and session browser |
 | `/halo/api/{status,sessions,telemetry,preview,mode,recordings/start,recordings/stop,poweroff}/` | Staff | HALO status, live sensor telemetry, snapshot preview, mode switch, and recording control |
 | `/halo/data/export-summary-csv/`, `/halo/data/<session_id>/export/{zip,<artifact>}/` | Staff | HALO session exports |
+| `/halo/data/<session_id>/delete/` (POST) | Staff | Permanently delete a HALO session on HALO and SENSE |
 | `/logout/`, `/admin/` | Signed in / staff | Sign out via POST / built-in Django admin |
 
 ### Survey

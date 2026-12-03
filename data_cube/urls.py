@@ -49,6 +49,7 @@ urlpatterns = [
     path('halo/data/', halo_views.halo_data, name='halo_data'),
     path('halo/data/export-summary-csv/', halo_views.halo_export_summary_csv, name='halo_export_summary_csv'),
     path('halo/data/<str:session_id>/export/zip/', halo_views.halo_export_zip, name='halo_export_zip'),
+    path('halo/data/<str:session_id>/delete/', halo_views.halo_delete_session, name='halo_delete_session'),
     path('halo/data/<str:session_id>/export/<str:artifact>/', halo_views.halo_export_artifact, name='halo_export_artifact'),
     path('halo/api/status/', halo_views.halo_status, name='halo_status'),
     path('halo/api/sessions/', halo_views.halo_sessions, name='halo_sessions'),

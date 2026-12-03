@@ -20,10 +20,26 @@ def state(**values):
     temp.replace(STATE)
 
 
+def failure_detail(log_path, offset, code):
+    """Return the capture script's last error line written during this run, if any."""
+    try:
+        with log_path.open('rb') as stream:
+            stream.seek(offset)
+            lines = stream.read().decode('utf-8', 'replace').splitlines()
+    except OSError:
+        lines = []
+    for line in reversed(lines):
+        if 'FEHLER' in line or 'ERROR' in line:
+            detail = line.split('] ', 1)[-1].strip()
+            return f'capture exited {code}: {detail}'[:300]
+    return f'capture exited {code}'
+
+
 def main():
     started = time.time()
     state(stage='recording', started_at=started)
     with (DATA / 'ui-record.log').open('a') as log:
+        log_offset = log.tell()
         process = subprocess.Popen(['/bin/bash', str(ROOT / 'control/record_ui.sh')], cwd=ROOT,
                                    stdout=log, stderr=subprocess.STDOUT)
         reason = None
@@ -52,8 +68,8 @@ def main():
     sessions = sorted((DATA / 'sessions').iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
     session_id = sessions[0].name.lstrip('.').removesuffix('.partial') if sessions else None
     stage = 'failed' if code else 'processing'
-    state(stage=stage, session_id=session_id, stop_reason=reason or 'time_limit',
-          error=f'capture exited {code}' if code else None)
+    state(stage=stage, session_id=session_id, stop_reason=reason or ('error' if code else 'time_limit'),
+          error=failure_detail(DATA / 'ui-record.log', log_offset, code) if code else None)
     STOP.unlink(missing_ok=True)
     raise SystemExit(code)
 

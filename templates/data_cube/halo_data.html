@@ -118,6 +118,7 @@
                                 {% if item.raw_video_present %}
                                 <a class="btn btn-sm btn-pace-primary py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}?include_video=1">+Video TAR</a>
                                 {% endif %}
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 halo-delete" style="font-size: 0.76rem;" title="Delete session permanently" aria-label="Delete session {{ item.id }}" data-url="{% url 'halo_delete_session' item.id %}" data-session="{{ item.id }}" data-video="{{ item.raw_video_present|yesno:'1,0' }}"><i class="bi bi-trash"></i></button>
                             </div>
                         </td>
                     </tr>
@@ -131,4 +132,29 @@
         </div>
     </div>
 </div>
+<script>
+document.querySelectorAll('.halo-delete').forEach(button => {
+    button.addEventListener('click', async () => {
+        const sid = button.dataset.session;
+        const video = button.dataset.video === '1' ? ' including its raw stereo videos' : '';
+        if (!confirm('Permanently delete session ' + sid + '?
+
+This removes the session' + video +
+                     ' on HALO and its transferred copy on SENSE. Exports already downloaded and segmentation results are kept. This cannot be undone.')) return;
+        button.disabled = true;
+        try {
+            const response = await fetch(button.dataset.url, {
+                method: 'POST', credentials: 'same-origin',
+                headers: {'X-CSRFToken': document.getElementById('csrf-token').value}
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw Error(result.error || 'Delete failed (' + response.status + ')');
+            window.location.reload();
+        } catch (error) {
+            alert(error.message);
+            button.disabled = false;
+        }
+    });
+});
+</script>
 {% endblock %}

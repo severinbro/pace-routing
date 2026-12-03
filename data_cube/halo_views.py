@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -140,6 +141,41 @@ def halo_set_mode(request):
         return JsonResponse({'error': 'Invalid mode'}, status=400)
     code, payload = control_request(f'mode/{mode}', 'POST')
     return JsonResponse(payload, status=code)
+
+
+@staff_member_required(login_url='admin_login')
+@_require_halo_enabled
+@require_POST
+def halo_delete_session(request, session_id):
+    """Permanently delete a session on HALO and its transferred copy on SENSE.
+
+    HALO is asked first and must be reachable, so a session is never removed
+    from SENSE while a HALO copy could still be re-listed or re-uploaded.
+    """
+    if not SESSION_RE.fullmatch(session_id):
+        return JsonResponse({'error': 'Invalid session ID'}, status=400)
+    code, payload = control_request(f'sessions/{session_id}/delete', 'POST')
+    if code != 200:
+        if code == 503:
+            payload = {'error': 'HALO must be online to delete a session: ' + str(payload.get('error', ''))[:160]}
+        return JsonResponse(payload, status=code)
+    deleted_on = ['halo'] if payload.get('deleted') else []
+
+    data_root = Path(settings.SENSE_DATA_DIR).resolve()
+    incoming_root = data_root / 'incoming'
+    session_dir = incoming_root / session_id
+    try:
+        if session_dir.is_dir() and not session_dir.is_symlink() and session_dir.resolve().parent == incoming_root:
+            shutil.rmtree(session_dir)
+            deleted_on.append('sense')
+        (data_root / 'metrics' / f'{session_id}.json').unlink(missing_ok=True)
+    except OSError as error:
+        return JsonResponse({'error': f'Deleted on {", ".join(deleted_on) or "nothing"}; '
+                                      f'SENSE copy could not be removed: {error}'[:300],
+                             'deleted_on': deleted_on}, status=500)
+    if not deleted_on:
+        return JsonResponse({'error': 'Session not found'}, status=404)
+    return JsonResponse({'deleted': True, 'id': session_id, 'deleted_on': deleted_on})
 
 
 def _read_json_file(path: Path) -> dict:

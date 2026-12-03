@@ -106,6 +106,9 @@ services:
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
       - /usr/bin/vcgencmd:/usr/bin/vcgencmd:ro
       - ${PACE_DATA_DIR:-./data}:/data:ro
+      # Writable only where staff can delete HALO sessions (Data & Export).
+      - ${PACE_DATA_DIR:-./data}/incoming:/data/incoming
+      - ${PACE_DATA_DIR:-./data}/metrics:/data/metrics
     devices:
       - /dev/vcio:/dev/vcio
     depends_on:

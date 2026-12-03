@@ -712,6 +712,28 @@ def export_stream(session_id, kind, out_stream=None):
     out.flush()
 
 
+def delete_session(session_id):
+    """Permanently delete a finished session folder (videos, frames, manifests) on HALO."""
+    if not SESSION_RE.fullmatch(session_id):
+        raise ValueError('invalid session ID')
+    folder = SESSIONS / session_id
+    if folder.is_symlink() or folder.resolve().parent != SESSIONS.resolve():
+        raise ValueError('invalid session path')
+    if not folder.is_dir():
+        return {'deleted': False, 'not_found': True, 'id': session_id}
+    with (DATA / '.ui_control.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        stage = session_info(folder)['stage']
+        if stage in ('recording', 'extracting'):
+            return {'error': f'Session is still {stage}; wait until it has finished', 'id': session_id}
+        if stage == 'uploading':
+            return {'error': 'Session is being transferred to SENSE; wait for the transfer to finish', 'id': session_id}
+        if active() and load_json(STATE).get('session_id') == session_id:
+            return {'error': 'Session belongs to the active recording', 'id': session_id}
+        shutil.rmtree(folder)
+    return {'deleted': True, 'id': session_id, 'stage': stage}
+
+
 def poweroff():
     if active():
         return {'error': 'Stop the active recording before shutting down HALO'}
@@ -751,6 +773,8 @@ def main():
             sys.stderr.write(str(exc)[:400] + '\n')
             raise SystemExit(1)
         return
+    elif len(args) == 2 and args[0] == 'delete':
+        result = delete_session(args[1])
     elif len(args) == 4 and args[0] == 'cleanup':
         result = cleanup(args[1], args[2], args[3])
     else:

@@ -496,3 +496,71 @@ class PlatformNavigationTests(TestCase):
         self.assertNotContains(about_resp, reverse('halo_home'))
         for route in ('halo_home', 'halo_dashboard', 'halo_data', 'halo_status'):
             self.assertEqual(self.client.get(reverse(route)).status_code, 404)
+
+
+@override_settings(HALO_ENABLED=True)
+class HaloSessionDeleteTests(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user('operator', password='test-password', is_staff=True)
+        self.participant = User.objects.create_user('participant', password='test-password')
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.sid = '20261203_125858_halo'
+        self.session_dir = self.root / 'incoming' / self.sid
+        (self.session_dir / 'frames').mkdir(parents=True)
+        (self.session_dir / 'pairs.csv').write_text('pair_index\n')
+        (self.root / 'metrics').mkdir()
+        self.metrics = self.root / 'metrics' / f'{self.sid}.json'
+        self.metrics.write_text('{}')
+        self.url = reverse('halo_delete_session', args=[self.sid])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def post(self, halo_response):
+        with override_settings(SENSE_DATA_DIR=self.root), \
+             patch('data_cube.halo_views.control_request', return_value=halo_response) as control:
+            return self.client.post(self.url), control
+
+    def test_deletes_on_halo_then_sense(self):
+        self.client.force_login(self.staff)
+        response, control = self.post((200, {'deleted': True, 'id': self.sid}))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['deleted_on'], ['halo', 'sense'])
+        control.assert_called_once_with(f'sessions/{self.sid}/delete', 'POST')
+        self.assertFalse(self.session_dir.exists())
+        self.assertFalse(self.metrics.exists())
+
+    def test_sense_only_copy_is_deleted_when_halo_has_none(self):
+        self.client.force_login(self.staff)
+        response, _ = self.post((200, {'deleted': False, 'not_found': True}))
+        self.assertEqual(response.json()['deleted_on'], ['sense'])
+        self.assertFalse(self.session_dir.exists())
+
+    def test_halo_refusal_or_offline_keeps_sense_copy(self):
+        self.client.force_login(self.staff)
+        for halo_response, status in (((409, {'error': 'Session is still extracting'}), 409),
+                                      ((503, {'error': 'HALO control is unavailable'}), 503)):
+            response, _ = self.post(halo_response)
+            self.assertEqual(response.status_code, status)
+            self.assertTrue(self.session_dir.exists())
+            self.assertTrue(self.metrics.exists())
+        self.assertIn('HALO must be online', response.json()['error'])
+
+    def test_unknown_session_returns_404(self):
+        self.client.force_login(self.staff)
+        self.url = reverse('halo_delete_session', args=['missing-session'])
+        response, _ = self.post((200, {'deleted': False, 'not_found': True}))
+        self.assertEqual(response.status_code, 404)
+
+    def test_requires_staff_and_post(self):
+        response, control = self.post((200, {'deleted': True}))
+        self.assertEqual(response.status_code, 302)
+        self.client.force_login(self.participant)
+        response, control = self.post((200, {'deleted': True}))
+        self.assertEqual(response.status_code, 302)
+        control.assert_not_called()
+        self.client.force_login(self.staff)
+        with override_settings(SENSE_DATA_DIR=self.root):
+            self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertTrue(self.session_dir.exists())
