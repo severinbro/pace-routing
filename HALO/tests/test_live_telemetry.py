@@ -272,6 +272,43 @@ class LiveTelemetryTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     controller.cleanup(sess.name, "a" * 64, "b" * 64)
 
+    def test_export_stream_supports_artifact_and_raw_tar(self):
+        import io
+        import tarfile
+        controller = _load_controller()
+        with tempfile.TemporaryDirectory() as tmp:
+            sessions = Path(tmp) / "sessions"
+            sess = sessions / "20261203_113000_halo"
+            (sess / "frames" / "left").mkdir(parents=True)
+            (sess / "video").mkdir(parents=True)
+            (sess / "capture.json").write_text('{"session_id":"20261203_113000_halo"}\n', encoding="utf-8")
+            (sess / "imu.csv").write_text("utc_ns,accel_x_m_s2\n1,0.1\n", encoding="utf-8")
+            (sess / "frames" / "left" / "frame_000000.jpg").write_bytes(b"\xff\xd8jpg\xff\xd9")
+            (sess / "video" / "left.mkv").write_bytes(b"mkvdata")
+
+            with patch.object(controller, "SESSIONS", sessions):
+                csv_buf = io.BytesIO()
+                controller.export_stream(sess.name, "imu.csv", out_stream=csv_buf)
+                self.assertIn(b"utc_ns,accel_x_m_s2", csv_buf.getvalue())
+
+                meta_buf = io.BytesIO()
+                controller.export_stream(sess.name, "metadata", out_stream=meta_buf)
+                meta_buf.seek(0)
+                with tarfile.open(fileobj=meta_buf, mode="r:*") as tf:
+                    names = set(tf.getnames())
+                self.assertIn(f"{sess.name}/capture.json", names)
+                self.assertNotIn(f"{sess.name}/video/left.mkv", names)
+                self.assertNotIn(f"{sess.name}/frames/left/frame_000000.jpg", names)
+
+                raw_buf = io.BytesIO()
+                controller.export_stream(sess.name, "raw", out_stream=raw_buf)
+                raw_buf.seek(0)
+                with tarfile.open(fileobj=raw_buf, mode="r:*") as tf:
+                    raw_names = set(tf.getnames())
+                self.assertIn(f"{sess.name}/capture.json", raw_names)
+                self.assertIn(f"{sess.name}/frames/left/frame_000000.jpg", raw_names)
+                self.assertIn(f"{sess.name}/video/left.mkv", raw_names)
+
 
 if __name__ == "__main__":
     unittest.main()

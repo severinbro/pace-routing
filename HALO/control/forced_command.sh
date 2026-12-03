@@ -7,6 +7,13 @@ case "${args[0]:-}" in
   mode)
     (( ${#args[@]} == 2 )) || exit 2
     [[ "${args[1]}" == "live_semseg" || "${args[1]}" == "sfm_local" ]] || exit 2 ;;
+  export)
+    (( ${#args[@]} == 3 )) || exit 2
+    [[ "${args[1]}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 2
+    case "${args[2]}" in
+      metadata|full|raw|pairs.csv|frames.csv|imu.csv|light.csv|thermal.csv|sync_report.json|capture.json) ;;
+      *) exit 2 ;;
+    esac ;;
   cleanup)
     (( ${#args[@]} == 4 )) || exit 2
     [[ "${args[1]}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "${args[2]}" =~ ^[a-f0-9]{64}$ && "${args[3]}" =~ ^[a-f0-9]{64}$ ]] || exit 2 ;;

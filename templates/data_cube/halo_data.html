@@ -8,7 +8,7 @@
             <i class="bi bi-camera-video"></i>
         </div>
         <h1>HALO</h1>
-        <p class="text-muted">Browse and export transferred HALO stereo, IMU, light, and thermal sessions on SENSE.</p>
+        <p class="text-muted">Browse and export both transferred SENSE sessions (Live SemSeg) and local HALO sessions (3D / SfM).</p>
         <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
             <a href="{% url 'halo_home' %}" class="btn btn-pace-outline"><i class="bi bi-sliders"></i> HALO Controller</a>
             <a href="{% url 'halo_dashboard' %}" class="btn btn-pace-outline"><i class="bi bi-clipboard-data"></i> Sensor Dashboard</a>
@@ -44,24 +44,31 @@
             Export Summary
         </div>
         <p class="text-muted mb-3">
-            Download a CSV overview of all received HALO sessions (timing, stereo pairs, skew, IMU gaps, light, thermal, and live v2 frame counts),
-            or export individual CSV/JSON manifests and ZIP archives per session below.
+            Download a CSV overview of all HALO sessions (both transferred on SENSE and local 3D / SfM sessions on HALO),
+            or export individual CSV/JSON manifests and archives (including raw stereo videos for COLMAP / SfM) per session below.
         </p>
         <a href="{% url 'halo_export_summary_csv' %}" class="btn btn-pace-mint">
             <i class="bi bi-file-earmark-spreadsheet-fill"></i> Export All Sessions Summary (CSV)
         </a>
     </div>
 
+    {% if not halo_online %}
+    <div class="alert alert-warning pace-card p-3 mb-4" role="status">
+        HALO is currently offline — only sessions already transferred to SENSE are listed below.
+    </div>
+    {% endif %}
+
     <div class="pace-card p-4">
         <div class="pace-section-title">
             <div class="pace-icon-tile pace-icon-tile-sun"><i class="bi bi-folder2-open"></i></div>
-            Transferred Sessions ({{ sessions|length }})
+            HALO Sessions ({{ sessions|length }})
         </div>
         <div class="table-responsive">
             <table class="table table-striped align-middle">
                 <thead>
                     <tr>
                         <th>Session</th>
+                        <th>Mode / Storage</th>
                         <th>Started (UTC)</th>
                         <th>Pairs</th>
                         <th>Skew / IMU Gaps</th>
@@ -75,6 +82,16 @@
                     {% for item in sessions %}
                     <tr>
                         <td class="font-monospace small">{{ item.id }}</td>
+                        <td class="small">
+                            {% if item.mode == 'sfm_local' %}
+                            <span class="badge bg-success">3D / SfM</span>
+                            {% else %}
+                            <span class="badge bg-primary">Live SemSeg</span>
+                            {% endif %}
+                            <span class="badge {% if item.location == 'sense' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
+                                {% if item.location == 'sense' %}SENSE{% else %}HALO local{% endif %}
+                            </span>
+                        </td>
                         <td class="small">{{ item.started_at_utc|default:"—" }}</td>
                         <td>{{ item.pairs|default:"—" }}</td>
                         <td class="small">{{ item.skew_exceeded|default:"—" }} / {{ item.imu_gaps|default:"—" }}</td>
@@ -91,14 +108,22 @@
                         </td>
                         <td>
                             <div class="d-flex gap-1 flex-wrap">
+                                {% if item.location == 'sense' %}
                                 <a class="btn btn-sm btn-pace-mint" href="{% url 'halo_export_zip' item.id %}">Metadata ZIP</a>
                                 <a class="btn btn-sm btn-pace-sky" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Full ZIP</a>
+                                {% else %}
+                                <a class="btn btn-sm btn-pace-mint" href="{% url 'halo_export_zip' item.id %}">Metadata TAR</a>
+                                <a class="btn btn-sm btn-pace-sky" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Frames TAR</a>
+                                {% endif %}
+                                {% if item.raw_video_present %}
+                                <a class="btn btn-sm btn-pace-primary" href="{% url 'halo_export_zip' item.id %}?include_video=1">Full + Video TAR</a>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="8" class="text-center text-muted py-4">No transferred HALO sessions on SENSE yet.</td>
+                        <td colspan="9" class="text-center text-muted py-4">No HALO sessions available yet.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

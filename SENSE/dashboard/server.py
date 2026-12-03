@@ -157,6 +157,61 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    def stream_halo_export(self, session_id, kind):
+        allowed_kinds = {
+            'metadata', 'full', 'raw',
+            'pairs.csv', 'frames.csv', 'imu.csv', 'light.csv',
+            'thermal.csv', 'sync_report.json', 'capture.json',
+        }
+        if not SESSION_RE.fullmatch(session_id) or kind not in allowed_kinds:
+            self.respond(400, {'error': 'Invalid export parameters'})
+            return
+        command = [
+            'ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',
+            '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + KNOWN_HOSTS,
+            '-i', SSH_KEY, HALO, 'export', session_id, kind,
+        ]
+        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            first_chunk = proc.stdout.read(65536)
+            if not first_chunk:
+                err = proc.stderr.read(512).decode('utf-8', 'replace').strip()
+                proc.wait(timeout=5)
+                self.respond(404 if 'not found' in err.lower() else 503,
+                             {'error': err or 'HALO export returned no data'})
+                return
+            if kind.endswith('.json'):
+                ctype = 'application/json'
+            elif kind.endswith('.csv'):
+                ctype = 'text/csv'
+            else:
+                ctype = 'application/x-tar'
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            self.wfile.write(first_chunk)
+            while True:
+                chunk = proc.stdout.read(262144)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+            self.wfile.flush()
+            self.close_connection = True
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            proc.kill()
+        finally:
+            try:
+                proc.stdout.close()
+                proc.stderr.close()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
     def do_GET(self):
         path = self.path.split('?', 1)[0]
         if path in ('/internal/status', '/internal/sessions', '/internal/telemetry', '/internal/preview'):
@@ -171,6 +226,15 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 payload = sessions_payload()
             self.respond(200, payload)
+            return
+        if path.startswith('/internal/export/'):
+            if not self.internal_authorized():
+                return
+            parts = path[len('/internal/export/'):].split('/')
+            if len(parts) != 2:
+                self.respond(400, {'error': 'Invalid export path'})
+                return
+            self.stream_halo_export(parts[0], parts[1])
             return
         self.respond(404, {'error': 'Not found'})
 

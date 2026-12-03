@@ -14,7 +14,7 @@ import zipfile
 
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
-from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
@@ -159,38 +159,117 @@ def _resolve_incoming_session(session_id: str) -> tuple[Path | None, str | None]
     return session_dir, None
 
 
-def _collect_halo_sessions() -> list[dict]:
+def _collect_halo_sessions() -> tuple[list[dict], bool]:
     data_root = Path(settings.SENSE_DATA_DIR)
     incoming_root = data_root / 'incoming'
     live_root = data_root / 'live'
-    if not incoming_root.is_dir():
-        return []
-    sessions = []
-    for folder in sorted(incoming_root.iterdir(), reverse=True):
-        if not folder.is_dir() or not SESSION_RE.fullmatch(folder.name):
-            continue
-        capture = _read_json_file(folder / 'capture.json')
-        sync = _read_json_file(folder / 'sync_report.json')
-        live_dir = live_root / folder.name
-        live_frames = sum(1 for _ in live_dir.glob('frame_*')) if live_dir.is_dir() else 0
-        total_bytes = sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
-        artifacts = [name for name in EXPORTABLE_ARTIFACTS if (folder / name).is_file()]
-        sessions.append({
-            'id': folder.name,
-            'started_at_utc': capture.get('started_at_utc', ''),
-            'duration_s': capture.get('clip_duration_seconds'),
-            'pairs': sync.get('pairs'),
-            'unpaired_left': sync.get('unpaired_left_images'),
-            'unpaired_right': sync.get('unpaired_right_images'),
-            'skew_exceeded': sync.get('pairs_exceeding_stereo_skew_limit'),
-            'imu_gaps': sync.get('pairs_without_close_imu_bracket'),
-            'light_pairs': sync.get('pairs_with_light'),
-            'thermal_missing': sync.get('pairs_without_thermal'),
-            'live_frames': live_frames,
-            'size_mib': round(total_bytes / (1024 * 1024), 2),
-            'artifacts': artifacts,
-        })
-    return sessions
+    by_id: dict[str, dict] = {}
+
+    if incoming_root.is_dir():
+        for folder in sorted(incoming_root.iterdir(), reverse=True):
+            if not folder.is_dir() or not SESSION_RE.fullmatch(folder.name):
+                continue
+            capture = _read_json_file(folder / 'capture.json')
+            sync = _read_json_file(folder / 'sync_report.json')
+            live_dir = live_root / folder.name
+            live_frames = sum(1 for _ in live_dir.glob('frame_*')) if live_dir.is_dir() else 0
+            total_bytes = sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
+            artifacts = [name for name in EXPORTABLE_ARTIFACTS if (folder / name).is_file()]
+            by_id[folder.name] = {
+                'id': folder.name,
+                'location': 'sense',
+                'mode': 'live_semseg',
+                'stage': 'received',
+                'raw_video_present': False,
+                'started_at_utc': capture.get('started_at_utc', ''),
+                'duration_s': capture.get('clip_duration_seconds'),
+                'pairs': sync.get('pairs'),
+                'unpaired_left': sync.get('unpaired_left_images'),
+                'unpaired_right': sync.get('unpaired_right_images'),
+                'skew_exceeded': sync.get('pairs_exceeding_stereo_skew_limit'),
+                'imu_gaps': sync.get('pairs_without_close_imu_bracket'),
+                'light_pairs': sync.get('pairs_with_light'),
+                'thermal_missing': sync.get('pairs_without_thermal'),
+                'live_frames': live_frames,
+                'size_mib': round(total_bytes / (1024 * 1024), 2),
+                'artifacts': artifacts,
+            }
+
+    halo_online = False
+    code, payload = control_request('sessions')
+    if code == 200 and isinstance(payload, dict):
+        halo_online = True
+        for item in payload.get('sessions', []):
+            sid = item.get('id', '')
+            stage = item.get('stage', '')
+            if not sid or not SESSION_RE.fullmatch(sid) or stage == 'incomplete':
+                continue
+            if sid in by_id:
+                by_id[sid]['raw_video_present'] = bool(item.get('raw_video_present'))
+                continue
+            capture = item.get('capture') or {}
+            sync = item.get('sync') or {}
+            live_dir = live_root / sid
+            live_frames = sum(1 for _ in live_dir.glob('frame_*')) if live_dir.is_dir() else 0
+            size_bytes = item.get('size_bytes') or 0
+            mode = item.get('mode') or ('sfm_local' if stage == 'local_only' else 'live_semseg')
+            artifacts = [a for a in (item.get('artifacts') or []) if a in EXPORTABLE_ARTIFACTS]
+            by_id[sid] = {
+                'id': sid,
+                'location': 'halo',
+                'mode': mode,
+                'stage': stage,
+                'raw_video_present': bool(item.get('raw_video_present')),
+                'started_at_utc': capture.get('started_at_utc', ''),
+                'duration_s': capture.get('clip_duration_seconds'),
+                'pairs': sync.get('pairs'),
+                'unpaired_left': sync.get('unpaired_left_images'),
+                'unpaired_right': sync.get('unpaired_right_images'),
+                'skew_exceeded': sync.get('pairs_exceeding_stereo_skew_limit'),
+                'imu_gaps': sync.get('pairs_without_close_imu_bracket'),
+                'light_pairs': sync.get('pairs_with_light'),
+                'thermal_missing': sync.get('pairs_without_thermal'),
+                'live_frames': live_frames,
+                'size_mib': round(size_bytes / (1024 * 1024), 2),
+                'artifacts': artifacts,
+            }
+
+    sessions = sorted(by_id.values(), key=lambda s: s['id'], reverse=True)
+    return sessions, halo_online
+
+
+def _stream_halo_export(session_id: str, kind: str, filename: str, content_type: str):
+    try:
+        token = Path(settings.HALO_INTERNAL_TOKEN_FILE).read_text().strip()
+    except OSError:
+        return JsonResponse({'error': 'HALO control token is not configured'}, status=503)
+    if not token:
+        return JsonResponse({'error': 'HALO control token is not configured'}, status=503)
+    url = settings.HALO_DASHBOARD_URL.rstrip('/') + f'/internal/export/{session_id}/{kind}'
+    req = Request(url, method='GET', headers={'X-SENSE-Internal-Token': token})
+    try:
+        upstream = urlopen(req, timeout=600)
+    except HTTPError as error:
+        try:
+            return JsonResponse(json.load(error), status=error.code)
+        except (ValueError, OSError):
+            return JsonResponse({'error': 'HALO export failed'}, status=error.code)
+    except (URLError, OSError) as error:
+        return JsonResponse({'error': 'HALO export unavailable: ' + str(error)[:160]}, status=503)
+
+    def iterator():
+        try:
+            while True:
+                chunk = upstream.read(262144)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            upstream.close()
+
+    response = StreamingHttpResponse(iterator(), content_type=content_type)
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
 
 
 @staff_member_required(login_url='admin_login')
@@ -204,9 +283,10 @@ def halo_dashboard(request):
 @_require_halo_enabled
 @require_GET
 def halo_data(request):
-    sessions = _collect_halo_sessions()
+    sessions, halo_online = _collect_halo_sessions()
     return render(request, 'data_cube/halo_data.html', {
         'sessions': sessions,
+        'halo_online': halo_online,
         'total_sessions': len(sessions),
         'total_pairs': sum(s['pairs'] or 0 for s in sessions),
         'total_live_frames': sum(s['live_frames'] for s in sessions),
@@ -217,17 +297,18 @@ def halo_data(request):
 @_require_halo_enabled
 @require_GET
 def halo_export_summary_csv(request):
-    sessions = _collect_halo_sessions()
+    sessions, _ = _collect_halo_sessions()
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow([
-        'session_id', 'started_at_utc', 'duration_s', 'pairs',
+        'session_id', 'mode', 'location', 'stage', 'started_at_utc', 'duration_s', 'pairs',
         'unpaired_left', 'unpaired_right', 'stereo_skew_exceeded',
         'imu_gaps', 'light_pairs', 'thermal_missing', 'live_frames', 'size_mib',
     ])
     for item in sessions:
         writer.writerow([
-            item['id'], item['started_at_utc'], item['duration_s'], item['pairs'],
+            item['id'], item['mode'], item['location'], item['stage'],
+            item['started_at_utc'], item['duration_s'], item['pairs'],
             item['unpaired_left'], item['unpaired_right'], item['skew_exceeded'],
             item['imu_gaps'], item['light_pairs'], item['thermal_missing'],
             item['live_frames'], item['size_mib'],
@@ -246,19 +327,18 @@ def halo_export_artifact(request, session_id, artifact):
         return JsonResponse({'error': 'Unsupported artifact'}, status=400)
     if not SESSION_RE.fullmatch(session_id):
         return JsonResponse({'error': 'Invalid session ID'}, status=400)
-    session_dir, err = _resolve_incoming_session(session_id)
-    if err:
-        return JsonResponse({'error': err}, status=404)
-    target = (session_dir / artifact).resolve()
-    if target.parent != session_dir or not target.is_file():
-        return JsonResponse({'error': 'Artifact not found'}, status=404)
     ctype = 'application/json' if artifact.endswith('.json') else 'text/csv'
-    return FileResponse(
-        open(target, 'rb'),
-        as_attachment=True,
-        filename=f'{session_id}_{artifact}',
-        content_type=ctype,
-    )
+    session_dir, err = _resolve_incoming_session(session_id)
+    if not err:
+        target = (session_dir / artifact).resolve()
+        if target.parent == session_dir and target.is_file():
+            return FileResponse(
+                open(target, 'rb'),
+                as_attachment=True,
+                filename=f'{session_id}_{artifact}',
+                content_type=ctype,
+            )
+    return _stream_halo_export(session_id, artifact, f'{session_id}_{artifact}', ctype)
 
 
 @staff_member_required(login_url='admin_login')
@@ -267,10 +347,12 @@ def halo_export_artifact(request, session_id, artifact):
 def halo_export_zip(request, session_id):
     if not SESSION_RE.fullmatch(session_id):
         return JsonResponse({'error': 'Invalid session ID'}, status=400)
-    session_dir, err = _resolve_incoming_session(session_id)
-    if err:
-        return JsonResponse({'error': err}, status=404)
     include_frames = request.GET.get('include_frames') == '1'
+    include_video = request.GET.get('include_video') == '1'
+    session_dir, err = _resolve_incoming_session(session_id)
+    if err or include_video:
+        kind = 'raw' if include_video else ('full' if include_frames else 'metadata')
+        return _stream_halo_export(session_id, kind, f'{session_id}_{kind}.tar', 'application/x-tar')
     fd, tmp_name = tempfile.mkstemp(prefix=f'halo_{session_id}_', suffix='.zip')
     os.close(fd)
     try:

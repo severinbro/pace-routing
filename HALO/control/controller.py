@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -25,6 +26,15 @@ STOP = DATA / '.ui_stop'
 LIVE_TELEMETRY = DATA / 'live-telemetry.json'
 MODE_FILE = DATA / 'mode.json'
 VALID_MODES = ('live_semseg', 'sfm_local')
+EXPORTABLE_ARTIFACTS = (
+    'pairs.csv',
+    'frames.csv',
+    'imu.csv',
+    'light.csv',
+    'thermal.csv',
+    'sync_report.json',
+    'capture.json',
+)
 UNIT = 'halo-ui-record'
 MIN_START = 5 * 1024**3
 MIN_RUNNING = 4 * 1024**3
@@ -169,7 +179,16 @@ def session_info(path):
         stage = 'extracting'
     else:
         stage = 'recording'
+    total_bytes = 0
+    try:
+        total_bytes = sum(f.stat().st_size for f in path.rglob('*') if f.is_file() and not f.is_symlink())
+    except OSError:
+        total_bytes = 0
+    artifacts = [name for name in EXPORTABLE_ARTIFACTS if (path / name).is_file()]
     return {'id': path.name.lstrip('.').removesuffix('.partial'), 'stage': stage,
+            'mode': 'sfm_local' if (path / '.mode_local').exists() else 'live_semseg',
+            'size_bytes': total_bytes,
+            'artifacts': artifacts,
             'sync': report, 'capture': capture,
             'raw_video_present': any((path / 'video').glob('*.mkv')) if (path / 'video').exists() else False,
             'images_on_halo': any((path / 'frames').rglob('*')) if (path / 'frames').exists() else False,
@@ -598,6 +617,41 @@ def preview():
         lock_stream.close()
 
 
+def export_stream(session_id, kind, out_stream=None):
+    if not SESSION_RE.fullmatch(session_id):
+        raise ValueError('invalid session ID')
+    folder = (SESSIONS / session_id).resolve()
+    if folder.parent != SESSIONS.resolve() or not folder.is_dir() or folder.is_symlink():
+        raise ValueError('session not found')
+    out = out_stream if out_stream is not None else sys.stdout.buffer
+    if kind in EXPORTABLE_ARTIFACTS:
+        target = (folder / kind).resolve()
+        if target.parent != folder or not target.is_file() or target.is_symlink():
+            raise ValueError('artifact not found')
+        with target.open('rb') as stream:
+            shutil.copyfileobj(stream, out, length=1024 * 1024)
+        out.flush()
+        return
+    if kind not in ('metadata', 'full', 'raw'):
+        raise ValueError('unsupported export kind')
+    with tarfile.open(fileobj=out, mode='w|') as bundle:
+        for item in sorted(folder.rglob('*')):
+            if not item.is_file() or item.is_symlink():
+                continue
+            rel = item.relative_to(folder)
+            if any(part.startswith('.') for part in rel.parts):
+                continue
+            top = rel.parts[0]
+            if top == 'logs':
+                continue
+            if kind == 'metadata' and top in ('frames', 'video'):
+                continue
+            if kind == 'full' and top == 'video':
+                continue
+            bundle.add(item, arcname=f'{session_id}/{rel.as_posix()}')
+    out.flush()
+
+
 def poweroff():
     if active():
         return {'error': 'Stop the active recording before shutting down HALO'}
@@ -628,6 +682,9 @@ def main():
         result = poweroff()
     elif len(args) == 2 and args[0] == 'mode':
         result = set_mode(args[1])
+    elif len(args) == 3 and args[0] == 'export':
+        export_stream(args[1], args[2])
+        return
     elif len(args) == 4 and args[0] == 'cleanup':
         result = cleanup(args[1], args[2], args[3])
     else:
