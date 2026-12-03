@@ -2,11 +2,12 @@
 # Run the capture command given as arguments; retry it (up to twice, after a
 # short pause) if the stereo cameras failed to start within the first seconds.
 #
-# The first capture-container run after every cold boot fails on both CSI
-# ports (rp1-cfe "Failed to start media pipeline: -32", rpicam "failed to
-# start camera"); every later run works. Seen in 7 of 7 reboots on
-# 2026-12-03. A host-side warm-up (single or synced) did not prevent it, and
-# an immediate retry can hit it again on one port, hence pause + 2 retries.
+# The first capture after a cold boot used to fail (rp1-cfe "Failed to start
+# media pipeline: -32", rpicam "failed to start camera") in 7 of 7 reboots on
+# 2026-12-03. Cause: the controller's readiness check ran rpicam-hello
+# --list-cameras during the camera start, which resets the media links; it
+# now reads sysfs instead. This retry stays as a safety net for other
+# transient start failures.
 # Run from HALO/ while holding data/.record.lock.
 set -Euo pipefail
 

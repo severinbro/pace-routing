@@ -138,7 +138,6 @@ class LiveTelemetryTests(unittest.TestCase):
                 "THERMAL_ENABLED=false\n",
                 encoding="utf-8",
             )
-            fake_cam = type("Cam", (), {"stdout": "0 : imx\n1 : imx\n", "stderr": ""})()
             fake_ntp = type("Ntp", (), {"stdout": "yes\n", "stderr": ""})()
             fake_ts = type("Ts", (), {"stdout": "       Server: 10.42.10.1\n       Offset: +0.312ms\n        Delay: 4.689ms\n", "stderr": ""})()
             fake_adc = type("Adc", (), {"stdout": "     EXT5V_V volt(24)=5.14560000V\n", "stderr": ""})()
@@ -153,10 +152,14 @@ class LiveTelemetryTests(unittest.TestCase):
                  patch.object(controller, "DATA", root / "data"), \
                  patch.object(controller, "read_live_telemetry", return_value={}), \
                  patch.object(controller.shutil, "disk_usage", return_value=type("Du", (), {"free": 100 * 1024**3})()), \
-                 patch.object(controller, "run", side_effect=[fake_cam, fake_ntp, fake_ts, fake_adc, fake_thr]), \
+                 patch.object(controller, "camera_sensors", return_value=["imx477 10-001a", "imx477 11-001a"]), \
+                 patch.object(controller, "run", side_effect=[fake_ntp, fake_ts, fake_adc, fake_thr]) as fake_run, \
                  patch.object(controller, "probe_i2c", side_effect=fake_probe):
                 ready = controller.readiness()
 
+            # readiness must never start libcamera (see camera_sensors).
+            self.assertFalse(any("rpicam" in str(c) for c in fake_run.call_args_list))
+            self.assertEqual(ready["checks"]["stereo_cameras"]["detail"], "2 of 2 detected")
             self.assertIn((0x4A, 1), probed)
             self.assertIn((0x23, 3), probed)
             self.assertEqual(ready["checks"]["light"]["detail"], "BH1750 I²C bus 3")
@@ -168,6 +171,20 @@ class LiveTelemetryTests(unittest.TestCase):
             self.assertFalse(ready["checks"]["thermal"]["ok"])
             self.assertIs(ready["checks"]["thermal"]["required"], False)
             self.assertTrue(ready["ready"], {k: v for k, v in ready["checks"].items() if not v["ok"]})
+
+    def test_camera_sensors_reads_sensor_subdevs_from_sysfs(self):
+        controller = _load_controller()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i, name in enumerate(["csi2", "pisp-fe", "imx477 11-001a",
+                                      "csi2", "pisp-fe", "imx477 10-001a"]):
+                (root / f"v4l-subdev{i}").mkdir()
+                (root / f"v4l-subdev{i}/name").write_text(name + "\n")
+            (root / "video0").mkdir()
+            with patch.object(controller, "V4L_CLASS", root):
+                self.assertEqual(controller.camera_sensors(), ["imx477 11-001a", "imx477 10-001a"])
+            with patch.object(controller, "V4L_CLASS", root / "missing"):
+                self.assertEqual(controller.camera_sensors(), [])
 
     def test_export_errors_go_to_stderr_not_the_file_stream(self):
         import io

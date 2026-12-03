@@ -187,10 +187,33 @@ def _power_info():
     }
 
 
+V4L_CLASS = Path('/sys/class/video4linux')
+
+
+def camera_sensors():
+    """Image sensors bound by the kernel (e.g. 'imx477 10-001a'), read from sysfs.
+
+    Never use libcamera (rpicam-hello --list-cameras) here. readiness() runs
+    on every status poll and right after Start, and a second libcamera camera
+    manager resets the media links of a camera that capture is configuring:
+    its stream start then fails with rp1-cfe "Failed to start media pipeline:
+    -32" (Broken pipe), most often on the slow first start after a boot.
+    """
+    sensors = []
+    for name_file in sorted(V4L_CLASS.glob('v4l-subdev*/name')):
+        try:
+            name = name_file.read_text().strip()
+        except OSError:
+            continue
+        # I²C sensor subdevs are named '<driver> <bus>-<addr>'; csi2/pisp-fe are not.
+        if re.fullmatch(r'\S+ \d+-[0-9a-f]{4}', name):
+            sensors.append(name)
+    return sensors
+
+
 def readiness():
     config = _load_capture_env()
-    cameras = run('rpicam-hello', '--list-cameras', timeout=15)
-    camera_count = len(re.findall(r'^\s*\d+\s*:', cameras.stdout + cameras.stderr, re.M))
+    camera_count = len(camera_sensors())
     thermal = config.get('THERMAL_DEVICE', '')
     free = shutil.disk_usage(DATA).free
     live = read_live_telemetry(max_age=3.0)

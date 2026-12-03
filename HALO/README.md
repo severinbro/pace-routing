@@ -86,13 +86,16 @@ pair per second, not every encoded video frame. HALO keeps source videos locally
 New recordings use Raspberry Pi software camera sync: camera 1/right starts as
 the client, then camera 0/left starts as the server. `capture.json` schema v2
 contains the encoder's first-frame UTC time for each camera.
-The first capture after every cold boot fails on both CSI ports
-(`Failed to start media pipeline: -32`, rpicam `failed to start camera`);
-later starts work, and a host-side camera warm-up does not prevent it.
-Neither does a capture image with the host's own camera stack (Debian
-trixie, libcamera 0.8, rpicam-apps 1.15; tested on 4 cold boots in
-December 2026), nor syncing the clock before the first start.
-`control/capture_with_retry.sh` therefore retries a capture up to twice,
+The first capture after a cold boot used to fail on one or both CSI ports
+(`Failed to start media pipeline: -32`, rpicam `failed to start camera`,
+`Failed to start streaming: Broken pipe`). The cause was the readiness check:
+it ran `rpicam-hello --list-cameras` on every status poll and right after
+**Start**, and a second libcamera camera manager resets the media links of a
+camera that capture is configuring. The slow first start after a boot made
+that window wide. Readiness now counts the image sensors from sysfs
+(`/sys/class/video4linux/v4l-subdev*/name`) and never starts libcamera; do not
+run `rpicam-*` commands on HALO while a capture is starting.
+`control/capture_with_retry.sh` stays as a safety net: it retries a capture up to twice,
 3 s apart, when the cameras fail to start within 30 s and no stop was
 requested. It writes the failed attempt's camera errors to
 `data/ui-record.log` (or the terminal for `record.sh`) and removes that
