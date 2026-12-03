@@ -80,7 +80,11 @@ pair per second, not every encoded video frame. HALO keeps source videos locally
 
 New recordings use Raspberry Pi software camera sync: camera 1/right starts as
 the client, then camera 0/left starts as the server. `capture.json` schema v2
-contains the encoder's first-frame UTC time for each camera. A capture that
+contains the encoder's first-frame UTC time for each camera.
+Before the first recording after each boot, `control/warm_cameras.sh` streams
+each camera on its own for 0.3 s (marker `/dev/shm/halo-cameras-warm`).
+Without it, the first synced start after every cold boot failed on both CSI
+ports (`Failed to start media pipeline: -32`); later starts worked. A capture that
 does not confirm software sync or a plausible UTC clock remains in a hidden
 `.partial` session folder for diagnosis; it is not queued as synchronized.
 
