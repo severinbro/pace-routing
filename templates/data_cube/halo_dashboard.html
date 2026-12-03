@@ -37,6 +37,10 @@
                         <span class="value" id="halo-ntp">--</span>
                     </div>
                     <div class="pace-data-row">
+                        <span class="label">Power (5V)</span>
+                        <span class="value small" id="halo-power">--</span>
+                    </div>
+                    <div class="pace-data-row">
                         <span class="label">Storage Free</span>
                         <span class="value"><span id="halo-free">--</span> GiB</span>
                     </div>
@@ -339,6 +343,12 @@
                 setText('halo-stage', (halo.stage || 'offline').replaceAll('_', ' '));
                 const ts = checks.time_sync;
                 setText('halo-ntp', ts ? (ts.ok ? (ts.delay ? 'Synced (' + ts.delay + ')' : 'Synced') : 'Unsynced') : '--');
+                const pwr = checks.power;
+                const pwrEl = document.getElementById('halo-power');
+                if (pwrEl) {
+                    pwrEl.textContent = pwr ? pwr.detail : '--';
+                    pwrEl.className = 'value small ' + (pwr ? (pwr.ok ? 'text-success' : 'text-danger fw-bold') : '');
+                }
                 setText('halo-free', ready.free_bytes != null ? (ready.free_bytes / 1073741824).toFixed(1) : '--');
                 setText('halo-outbox', tel.live_outbox_frames != null ? tel.live_outbox_frames : '--');
 

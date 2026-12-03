@@ -141,6 +141,8 @@ class LiveTelemetryTests(unittest.TestCase):
             fake_cam = type("Cam", (), {"stdout": "0 : imx\n1 : imx\n", "stderr": ""})()
             fake_ntp = type("Ntp", (), {"stdout": "yes\n", "stderr": ""})()
             fake_ts = type("Ts", (), {"stdout": "       Server: 10.42.10.1\n       Offset: +0.312ms\n        Delay: 4.689ms\n", "stderr": ""})()
+            fake_adc = type("Adc", (), {"stdout": "     EXT5V_V volt(24)=5.14560000V\n", "stderr": ""})()
+            fake_thr = type("Thr", (), {"stdout": "throttled=0x0\n", "stderr": ""})()
             probed = []
 
             def fake_probe(address, bus_num=1):
@@ -150,7 +152,7 @@ class LiveTelemetryTests(unittest.TestCase):
             with patch.object(controller, "ROOT", root), \
                  patch.object(controller, "DATA", root / "data"), \
                  patch.object(controller, "read_live_telemetry", return_value={}), \
-                 patch.object(controller, "run", side_effect=[fake_cam, fake_ntp, fake_ts]), \
+                 patch.object(controller, "run", side_effect=[fake_cam, fake_ntp, fake_ts, fake_adc, fake_thr]), \
                  patch.object(controller, "probe_i2c", side_effect=fake_probe):
                 ready = controller.readiness()
 
@@ -159,6 +161,8 @@ class LiveTelemetryTests(unittest.TestCase):
             self.assertEqual(ready["checks"]["light"]["detail"], "BH1750 I²C bus 3")
             self.assertEqual(ready["checks"]["time_sync"]["delay"], "4.689ms")
             self.assertIn("Delay 4.689ms", ready["checks"]["time_sync"]["detail"])
+            self.assertTrue(ready["checks"]["power"]["ok"])
+            self.assertIn("5.15 V", ready["checks"]["power"]["detail"])
 
     def test_status_returns_idle_after_transfer_complete(self):
         controller = _load_controller()
@@ -308,6 +312,24 @@ class LiveTelemetryTests(unittest.TestCase):
                 self.assertIn(f"{sess.name}/capture.json", raw_names)
                 self.assertIn(f"{sess.name}/frames/left/frame_000000.jpg", raw_names)
                 self.assertIn(f"{sess.name}/video/left.mkv", raw_names)
+
+    def test_power_info_flags_undervoltage_and_passes_healthy_5v(self):
+        controller = _load_controller()
+        ok_adc = type("Adc", (), {"stdout": "     EXT5V_V volt(24)=5.14560000V\n", "stderr": ""})()
+        ok_thr = type("Thr", (), {"stdout": "throttled=0x0\n", "stderr": ""})()
+        with patch.object(controller, "run", side_effect=[ok_adc, ok_thr]):
+            res = controller._power_info()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["ext5v_v"], 5.15)
+        self.assertEqual(res["detail"], "5.15 V · OK")
+
+        low_adc = type("Adc", (), {"stdout": "     EXT5V_V volt(24)=4.67660000V\n", "stderr": ""})()
+        low_thr = type("Thr", (), {"stdout": "throttled=0x50000\n", "stderr": ""})()
+        with patch.object(controller, "run", side_effect=[low_adc, low_thr]):
+            bad = controller._power_info()
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["ext5v_v"], 4.68)
+        self.assertIn("Undervoltage", bad["detail"])
 
 
 if __name__ == "__main__":

@@ -141,6 +141,52 @@ def _time_sync_info():
     }
 
 
+def _power_info():
+    adc_out = run('vcgencmd', 'pmic_read_adc', timeout=5).stdout
+    ext5v = None
+    m = re.search(r'EXT5V_V\s+volt\(\d+\)=([0-9.]+)V', adc_out)
+    if m:
+        try:
+            ext5v = round(float(m.group(1)), 2)
+        except ValueError:
+            ext5v = None
+
+    thr_out = run('vcgencmd', 'get_throttled', timeout=5).stdout.strip()
+    thr_val = None
+    m_thr = re.search(r'throttled=0x([0-9a-fA-F]+)', thr_out)
+    if m_thr:
+        try:
+            thr_val = int(m_thr.group(1), 16)
+        except ValueError:
+            thr_val = None
+
+    undervolt_now = bool(thr_val is not None and (thr_val & 0x1))
+    undervolt_past = bool(thr_val is not None and (thr_val & 0x10000))
+    low_voltage = bool(ext5v is not None and ext5v < 4.75)
+    ok = not (undervolt_now or undervolt_past or low_voltage)
+
+    parts = []
+    if ext5v is not None:
+        parts.append(f'{ext5v:.2f} V')
+    if undervolt_now or low_voltage:
+        parts.append('Undervoltage (< 4.75 V)')
+    elif undervolt_past:
+        parts.append('Undervoltage occurred since boot')
+    elif thr_val is not None and (thr_val & 0xE):
+        parts.append('Thermal/freq throttled')
+    elif ext5v is not None or thr_val is not None:
+        parts.append('OK')
+    else:
+        parts.append('PMIC unavailable')
+
+    return {
+        'ok': ok,
+        'detail': ' · '.join(parts),
+        'ext5v_v': ext5v,
+        'throttled': f'0x{thr_val:x}' if thr_val is not None else None,
+    }
+
+
 def readiness():
     config = _load_capture_env()
     cameras = run('rpicam-hello', '--list-cameras', timeout=15)
@@ -158,6 +204,7 @@ def readiness():
         'light': {'ok': config.get('LIGHT_ENABLED') == 'true' and (live_light_ok or probe_i2c(int(config.get('LIGHT_ADDRESS', '0x23'), 0), light_bus)), 'detail': f'BH1750 I²C bus {light_bus}'},
         'thermal': {'ok': config.get('THERMAL_ENABLED') == 'true' and bool(thermal) and Path(thermal).exists(), 'detail': thermal or 'not configured'},
         'time_sync': _time_sync_info(),
+        'power': _power_info(),
         'disk': {'ok': free >= MIN_START, 'detail': f'{free / 1024**3:.1f} GiB free; 5 GiB required'},
     }
     return {'ready': all(v['ok'] for v in checks.values()), 'checks': checks,
