@@ -53,6 +53,7 @@ urlpatterns = [
     path('halo/api/status/', halo_views.halo_status, name='halo_status'),
     path('halo/api/sessions/', halo_views.halo_sessions, name='halo_sessions'),
     path('halo/api/telemetry/', halo_views.halo_telemetry, name='halo_telemetry'),
+    path('halo/api/preview/', halo_views.halo_preview, name='halo_preview'),
     path('halo/api/recordings/start/', halo_views.halo_start, name='halo_start'),
     path('halo/api/recordings/stop/', halo_views.halo_stop, name='halo_stop'),
     path('halo/api/poweroff/', halo_views.halo_poweroff, name='halo_poweroff'),

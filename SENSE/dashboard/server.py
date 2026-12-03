@@ -91,6 +91,13 @@ def telemetry_payload():
         return {'online': False, 'error': str(exc)[:200], 'telemetry': {}}
 
 
+def preview_payload():
+    try:
+        return halo_command('preview')
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+        return {'online': False, 'error': str(exc)[:200], 'images': {}, 'errors': {}}
+
+
 def sessions_payload():
     try:
         halo = halo_command('sessions').get('sessions', [])
@@ -152,13 +159,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?', 1)[0]
-        if path in ('/internal/status', '/internal/sessions', '/internal/telemetry'):
+        if path in ('/internal/status', '/internal/sessions', '/internal/telemetry', '/internal/preview'):
             if not self.internal_authorized():
                 return
             if path.endswith('status'):
                 payload = status_payload()
             elif path.endswith('telemetry'):
                 payload = telemetry_payload()
+            elif path.endswith('preview'):
+                payload = preview_payload()
             else:
                 payload = sessions_payload()
             self.respond(200, payload)

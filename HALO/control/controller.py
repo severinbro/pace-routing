@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """HALO local control entrypoint. Exposed to SENSE only through a forced SSH command."""
+import base64
+import concurrent.futures
 import csv
 import fcntl
 import hashlib
@@ -12,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,12 +69,19 @@ def probe_i2c(address, bus_num=1):
         return False
 
 
-def readiness():
+def _load_capture_env():
     config = {}
-    for line in (ROOT / 'config/capture.env').read_text().splitlines():
-        if '=' in line and not line.startswith('#'):
-            key, value = line.split('=', 1)
-            config[key] = value
+    env_file = ROOT / 'config/capture.env'
+    if env_file.is_file():
+        for line in env_file.read_text(encoding='utf-8').splitlines():
+            if '=' in line and not line.startswith('#'):
+                key, value = line.split('=', 1)
+                config[key] = value
+    return config
+
+
+def readiness():
+    config = _load_capture_env()
     cameras = run('rpicam-hello', '--list-cameras', timeout=15)
     camera_count = len(re.findall(r'^\s*\d+\s*:', cameras.stdout + cameras.stderr, re.M))
     thermal = config.get('THERMAL_DEVICE', '')
@@ -437,6 +447,101 @@ def cleanup(session_id, digest, manifest_hash):
     return {'cleaned': bool(video_entries) or had_images, 'session_id': session_id}
 
 
+def _capture_preview_stream(name, cmd, out_path, timeout):
+    try:
+        proc = subprocess.run(cmd, text=True, capture_output=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return name, None, str(exc)[:160]
+    if proc.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 0:
+        encoded = base64.b64encode(out_path.read_bytes()).decode('ascii')
+        return name, 'data:image/jpeg;base64,' + encoded, None
+    err = (proc.stderr or proc.stdout).strip()[:160] or f'exit {proc.returncode}'
+    return name, None, err
+
+
+def preview():
+    if active():
+        return {'online': True, 'recording_active': True,
+                'error': 'Preview paused while recording is active',
+                'images': {}, 'errors': {}}
+
+    DATA.mkdir(parents=True, exist_ok=True)
+    lock_stream = (DATA / '.record.lock').open('a+')
+    try:
+        try:
+            fcntl.flock(lock_stream.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {'online': True, 'recording_active': True,
+                    'error': 'Preview paused while recording is active',
+                    'images': {}, 'errors': {}}
+        if active():
+            return {'online': True, 'recording_active': True,
+                    'error': 'Preview paused while recording is active',
+                    'images': {}, 'errors': {}}
+
+        config = _load_capture_env()
+        rotation = config.get('IMAGE_ROTATION', '180').strip() or '180'
+        left_idx = config.get('LEFT_CAMERA_INDEX', '0').strip() or '0'
+        right_idx = config.get('RIGHT_CAMERA_INDEX', '1').strip() or '1'
+        thermal_enabled = config.get('THERMAL_ENABLED', 'true').strip().lower() == 'true'
+        thermal_dev = config.get('THERMAL_DEVICE', '').strip()
+
+        images = {}
+        errors = {}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            jobs = [
+                ('left', [
+                    'rpicam-still', '--camera', left_idx, '--rotation', rotation,
+                    '--nopreview', '--timeout', '700', '--width', '640', '--height', '360',
+                    '--quality', '75', '--output', str(tmp / 'left.jpg'),
+                ], tmp / 'left.jpg', 10),
+                ('right', [
+                    'rpicam-still', '--camera', right_idx, '--rotation', rotation,
+                    '--nopreview', '--timeout', '700', '--width', '640', '--height', '360',
+                    '--quality', '75', '--output', str(tmp / 'right.jpg'),
+                ], tmp / 'right.jpg', 10),
+            ]
+            if thermal_enabled and thermal_dev and Path(thermal_dev).exists():
+                vf = 'crop=256:192:0:0,vflip,hflip' if rotation == '180' else 'crop=256:192:0:0'
+                jobs.append((
+                    'thermal',
+                    [
+                        'ffmpeg', '-y', '-loglevel', 'error', '-f', 'v4l2',
+                        '-input_format', 'yuyv422', '-video_size', '256x384',
+                        '-i', thermal_dev, '-frames:v', '1', '-vf', vf,
+                        '-q:v', '4', str(tmp / 'thermal.jpg'),
+                    ],
+                    tmp / 'thermal.jpg',
+                    5,
+                ))
+            else:
+                errors['thermal'] = 'Thermal disabled or device missing'
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [pool.submit(_capture_preview_stream, *job) for job in jobs]
+                for fut in concurrent.futures.as_completed(futures):
+                    name, data_uri, err = fut.result()
+                    if data_uri is not None:
+                        images[name] = data_uri
+                    elif err:
+                        errors[name] = err
+
+        return {
+            'online': True,
+            'recording_active': False,
+            'captured_at': time.time(),
+            'images': images,
+            'errors': errors,
+        }
+    finally:
+        try:
+            fcntl.flock(lock_stream.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        lock_stream.close()
+
+
 def poweroff():
     if active():
         return {'error': 'Stop the active recording before shutting down HALO'}
@@ -457,6 +562,8 @@ def main():
         result = {'sessions': sessions()}
     elif args == ['telemetry']:
         result = {'online': True, 'recording_active': active(), 'telemetry': telemetry()}
+    elif args == ['preview']:
+        result = preview()
     elif args == ['start']:
         result = start()
     elif args == ['stop']:

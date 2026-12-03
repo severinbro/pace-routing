@@ -100,6 +100,53 @@
         </div>
     </div>
 
+    <!-- Camera Preview (On-Demand / Idle) -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-12">
+            <div class="pace-card p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="pace-section-title mb-0">
+                        <div class="pace-icon-tile pace-icon-tile-sky"><i class="bi bi-camera"></i></div>
+                        Camera Preview
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <small class="text-muted" id="preview-status">Click "Refresh Snapshot" to capture (0% idle CPU)</small>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="preview-auto-toggle">
+                            <label class="form-check-label small" for="preview-auto-toggle">Auto-Refresh (5 s)</label>
+                        </div>
+                        <button type="button" class="btn btn-pace-outline btn-sm" id="preview-refresh-btn">
+                            <i class="bi bi-arrow-clockwise"></i> Refresh Snapshot
+                        </button>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="small text-muted text-uppercase fw-bold mb-1 text-center">Left RGB</div>
+                        <div class="rounded overflow-hidden d-flex align-items-center justify-content-center" style="height: 190px; background: #111;">
+                            <img id="preview-img-left" alt="Left RGB preview" class="d-none w-100 h-100 object-fit-contain">
+                            <span id="preview-empty-left" class="text-muted small px-2 text-center">No snapshot yet</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="small text-muted text-uppercase fw-bold mb-1 text-center">Right RGB</div>
+                        <div class="rounded overflow-hidden d-flex align-items-center justify-content-center" style="height: 190px; background: #111;">
+                            <img id="preview-img-right" alt="Right RGB preview" class="d-none w-100 h-100 object-fit-contain">
+                            <span id="preview-empty-right" class="text-muted small px-2 text-center">No snapshot yet</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="small text-muted text-uppercase fw-bold mb-1 text-center">Thermal (LWIR)</div>
+                        <div class="rounded overflow-hidden d-flex align-items-center justify-content-center" style="height: 190px; background: #111;">
+                            <img id="preview-img-thermal" alt="Thermal preview" class="d-none w-100 h-100 object-fit-contain">
+                            <span id="preview-empty-thermal" class="text-muted small px-2 text-center">No snapshot yet</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Row 2: Motion & Orientation (BNO085) -->
     <div class="row g-3 mb-3">
         <div class="col-md-12">
@@ -133,6 +180,7 @@
     const MAX_DATA_POINTS = 30;
     const telemetryUrl = '{% url "halo_telemetry" %}';
     const statusUrl = '{% url "halo_status" %}';
+    const previewUrl = '{% url "halo_preview" %}';
     const chartOptions = {
         responsive: true,
         maintainAspectRatio: false,
@@ -265,6 +313,7 @@
     }
 
     let statusInFlight = false;
+    let isRecordingActive = false;
     function refreshStatus() {
         if (document.hidden || statusInFlight) {
             return;
@@ -274,6 +323,11 @@
             .then(res => res.json())
             .then(payload => {
                 const halo = payload.halo || {};
+                isRecordingActive = Boolean(halo.recording_active);
+                const previewBtn = document.getElementById('preview-refresh-btn');
+                if (previewBtn && !previewInFlight) {
+                    previewBtn.disabled = isRecordingActive;
+                }
                 const ready = halo.readiness || {};
                 const checks = ready.checks || {};
                 const tel = halo.telemetry || {};
@@ -307,6 +361,81 @@
                 statusInFlight = false;
             });
     }
+
+    let previewInFlight = false;
+    let previewAutoTimer = null;
+    function renderPreviewStream(key, dataUri, errMsg) {
+        const img = document.getElementById('preview-img-' + key);
+        const empty = document.getElementById('preview-empty-' + key);
+        if (dataUri) {
+            img.src = dataUri;
+            img.classList.remove('d-none');
+            empty.classList.add('d-none');
+        } else {
+            img.classList.add('d-none');
+            img.removeAttribute('src');
+            empty.textContent = errMsg || 'Unavailable';
+            empty.classList.remove('d-none');
+        }
+    }
+
+    function refreshPreview() {
+        if (document.hidden || previewInFlight) {
+            return;
+        }
+        if (isRecordingActive) {
+            setText('preview-status', 'Paused while recording is active');
+            return;
+        }
+        const btn = document.getElementById('preview-refresh-btn');
+        previewInFlight = true;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Capturing…';
+        setText('preview-status', 'Capturing snapshot…');
+        fetch(previewUrl, { credentials: 'same-origin' })
+            .then(res => res.json())
+            .then(payload => {
+                if (payload.recording_active) {
+                    setText('preview-status', payload.error || 'Paused while recording is active');
+                    return;
+                }
+                if (payload.error && !payload.images) {
+                    setText('preview-status', payload.error);
+                    return;
+                }
+                const imgs = payload.images || {};
+                const errs = payload.errors || {};
+                renderPreviewStream('left', imgs.left, errs.left);
+                renderPreviewStream('right', imgs.right, errs.right);
+                renderPreviewStream('thermal', imgs.thermal, errs.thermal);
+                if (payload.error) {
+                    setText('preview-status', payload.error);
+                } else {
+                    const ts = payload.captured_at ? new Date(payload.captured_at * 1000).toLocaleTimeString() : 'just now';
+                    setText('preview-status', 'Captured at ' + ts);
+                }
+            })
+            .catch(err => {
+                setText('preview-status', 'Preview error: ' + err.message);
+            })
+            .finally(() => {
+                previewInFlight = false;
+                btn.disabled = isRecordingActive;
+                btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Refresh Snapshot';
+            });
+    }
+
+    document.getElementById('preview-refresh-btn').addEventListener('click', refreshPreview);
+    document.getElementById('preview-auto-toggle').addEventListener('change', event => {
+        if (previewAutoTimer) {
+            clearInterval(previewAutoTimer);
+            previewAutoTimer = null;
+        }
+        if (event.target.checked) {
+            refreshPreview();
+            previewAutoTimer = setInterval(refreshPreview, 5000);
+        }
+    });
 
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {

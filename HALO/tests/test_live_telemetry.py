@@ -205,6 +205,38 @@ class LiveTelemetryTests(unittest.TestCase):
                 self.assertRegex(candidate, session_queue.SESSION_NAME)
                 self.assertRegex(candidate, upload_sessions.SESSION_RE)
 
+    def test_preview_blocks_during_recording_and_encodes_jpegs_when_idle(self):
+        controller = _load_controller()
+        with patch.object(controller, "active", return_value=True):
+            busy_res = controller.preview()
+        self.assertTrue(busy_res["recording_active"])
+        self.assertEqual(busy_res["images"], {})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config").mkdir()
+            (root / "data").mkdir()
+            (root / "config/capture.env").write_text(
+                "LEFT_CAMERA_INDEX=0\nRIGHT_CAMERA_INDEX=1\nIMAGE_ROTATION=180\nTHERMAL_ENABLED=false\n",
+                encoding="utf-8",
+            )
+
+            def fake_subproc(cmd, **_kwargs):
+                out = Path(cmd[-1])
+                out.write_bytes(b"\xff\xd8\xff\xe0" + out.name.encode("ascii"))
+                return type("Proc", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+            with patch.object(controller, "ROOT", root), \
+                 patch.object(controller, "DATA", root / "data"), \
+                 patch.object(controller, "active", return_value=False), \
+                 patch.object(controller.subprocess, "run", side_effect=fake_subproc):
+                idle_res = controller.preview()
+
+            self.assertFalse(idle_res["recording_active"])
+            self.assertTrue(idle_res["images"]["left"].startswith("data:image/jpeg;base64,"))
+            self.assertTrue(idle_res["images"]["right"].startswith("data:image/jpeg;base64,"))
+            self.assertIn("thermal", idle_res["errors"])
+
 
 if __name__ == "__main__":
     unittest.main()
