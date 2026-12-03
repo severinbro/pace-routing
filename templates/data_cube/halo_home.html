@@ -70,8 +70,9 @@
     const gib=b=>b==null?'—':(b/1073741824).toFixed(1)+' GiB';
     el('halo-connection').textContent=halo.online?'Online':'Offline';el('halo-connection').className='fs-3 fw-bold '+(halo.online?'text-success':'text-danger');
     el('halo-error').textContent=halo.error||'Connected through PACE';
-    el('halo-stage').textContent=(halo.stage||'idle').replaceAll('_',' ');
-    el('halo-session').textContent=halo.session_id||'';
+    const stage=halo.stage||'idle';
+    el('halo-stage').textContent=stage.replaceAll('_',' ');
+    el('halo-session').textContent=halo.session_id?(stage==='idle'?'Last: '+halo.session_id:halo.session_id):'';
     const freeB=sys.disk_free_bytes!=null?sys.disk_free_bytes:ready.free_bytes;
     el('halo-disk').textContent=freeB!=null?gib(freeB)+' free':'—';
     el('halo-disk-bar').style.width=(sys.disk_percent!=null?Math.min(100,sys.disk_percent):0)+'%';
