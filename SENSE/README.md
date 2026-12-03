@@ -278,8 +278,9 @@ Create the first staff account on a fresh installation.
 docker compose exec pace-web python manage.py createsuperuser
 ```
 
-HALO preflight checks two cameras, a BNO085 IMU, a BH1750 light sensor, a
-thermal camera, synchronized time, and at least 5 GiB available. Recording
+HALO preflight requires two cameras, a BNO085 IMU, a BH1750 light sensor,
+synchronized time, 5 V power, and at least 5 GiB available. The thermal
+camera is checked but optional: recording starts without it. Recording
 ends gracefully after at most 30 minutes or when free space reaches 4 GiB.
 SENSE web views can still run without the legacy SENSE sensor hardware.
 The SENSE Compose stack does not include the legacy sensor worker or the

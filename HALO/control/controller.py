@@ -202,13 +202,26 @@ def readiness():
         'stereo_cameras': {'ok': camera_count >= 2, 'detail': f'{camera_count} of 2 detected'},
         'imu': {'ok': config.get('IMU_ENABLED') == 'true' and (live_imu_ok or probe_i2c(int(config.get('IMU_ADDRESS', '0x4a'), 0), imu_bus)), 'detail': f'BNO085 I²C bus {imu_bus}'},
         'light': {'ok': config.get('LIGHT_ENABLED') == 'true' and (live_light_ok or probe_i2c(int(config.get('LIGHT_ADDRESS', '0x23'), 0), light_bus)), 'detail': f'BH1750 I²C bus {light_bus}'},
-        'thermal': {'ok': config.get('THERMAL_ENABLED') == 'true' and bool(thermal) and Path(thermal).exists(), 'detail': thermal or 'not configured'},
+        'thermal': _thermal_check(config),
         'time_sync': _time_sync_info(),
         'power': _power_info(),
         'disk': {'ok': free >= MIN_START, 'detail': f'{free / 1024**3:.1f} GiB free; 5 GiB required'},
     }
-    return {'ready': all(v['ok'] for v in checks.values()), 'checks': checks,
-            'free_bytes': free, 'stop_reserve_bytes': MIN_RUNNING}
+    # Checks marked required=False are advisory: they are shown, but never block Start.
+    return {'ready': all(v['ok'] or v.get('required') is False for v in checks.values()),
+            'checks': checks, 'free_bytes': free, 'stop_reserve_bytes': MIN_RUNNING}
+
+
+def _thermal_check(config):
+    """Thermal is optional: capture_stereo.sh records stereo without it."""
+    if config.get('THERMAL_ENABLED', 'true').strip().lower() != 'true':
+        return {'ok': False, 'required': False, 'detail': 'Disabled (THERMAL_ENABLED=false)'}
+    device = config.get('THERMAL_DEVICE', '').strip()
+    if not device:
+        return {'ok': False, 'required': False, 'detail': 'No THERMAL_DEVICE configured; recording without thermal'}
+    if not Path(device).exists():
+        return {'ok': False, 'required': False, 'detail': 'USB thermal camera not detected; recording without thermal'}
+    return {'ok': True, 'required': False, 'detail': 'USB thermal camera detected'}
 
 
 def session_info(path):

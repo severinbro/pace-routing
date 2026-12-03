@@ -100,8 +100,8 @@ in `imu.csv` along with read-window start, end, and duration.
 ## Test a capture from the PACE GUI
 
 On PACE Wi-Fi, sign in with a staff account on the
-[HALO page](https://10.42.10.1:18443/halo/). Wait for **Online** and the
-readiness checks to pass. Select **Start recording**, then **Stop and finalize**
+[HALO page](https://10.42.10.1/halo/). Wait for **Online** and the
+required readiness checks to pass (thermal is optional; see below). Select **Start recording**, then **Stop and finalize**
 after a short capture. Look for the new session under **Sessions and
 synchronization**.
 
@@ -205,7 +205,10 @@ temperatures, not independently calibrated surface temperatures.
 quality status. The added columns at the end of `pairs.csv` repeat this
 mapping. A difference over 50 ms is flagged; a gap over 250 ms, a bad frame,
 or a disconnected camera is marked missing. Stereo and IMU data still finish
-and transfer in those cases. `thermal.json` records the pixel format and any
+and transfer in those cases.
+The thermal camera is therefore an optional readiness check: if it is
+missing or `THERMAL_ENABLED=false`, the HALO Controller shows it as
+**Optional** (amber) and **Start recording** stays available. `thermal.json` records the pixel format and any
 source error. The temporary 25 Hz stream is removed once extraction succeeds;
 it remains for diagnosis if its source could not be decoded.
 

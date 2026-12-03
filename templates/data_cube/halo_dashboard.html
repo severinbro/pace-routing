@@ -359,7 +359,7 @@
                 readyBadge.style.color = '#fff';
 
                 setText('check-cameras', checks.stereo_cameras ? checks.stereo_cameras.detail : '--');
-                setText('check-thermal', checks.thermal ? (checks.thermal.ok ? 'OK' : 'Missing') : '--');
+                setText('check-thermal', checks.thermal ? (checks.thermal.ok ? 'OK' : (checks.thermal.required === false ? 'Optional' : 'Missing')) : '--');
                 const imuOk = checks.imu && checks.imu.ok ? 'OK' : 'Missing';
                 const lightOk = checks.light && checks.light.ok ? 'OK' : 'Missing';
                 setText('check-i2c', imuOk + ' / ' + lightOk);

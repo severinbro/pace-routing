@@ -152,6 +152,7 @@ class LiveTelemetryTests(unittest.TestCase):
             with patch.object(controller, "ROOT", root), \
                  patch.object(controller, "DATA", root / "data"), \
                  patch.object(controller, "read_live_telemetry", return_value={}), \
+                 patch.object(controller.shutil, "disk_usage", return_value=type("Du", (), {"free": 100 * 1024**3})()), \
                  patch.object(controller, "run", side_effect=[fake_cam, fake_ntp, fake_ts, fake_adc, fake_thr]), \
                  patch.object(controller, "probe_i2c", side_effect=fake_probe):
                 ready = controller.readiness()
@@ -163,6 +164,30 @@ class LiveTelemetryTests(unittest.TestCase):
             self.assertIn("Delay 4.689ms", ready["checks"]["time_sync"]["detail"])
             self.assertTrue(ready["checks"]["power"]["ok"])
             self.assertIn("5.15 V", ready["checks"]["power"]["detail"])
+            # Disabled thermal is advisory and must not block recording.
+            self.assertFalse(ready["checks"]["thermal"]["ok"])
+            self.assertIs(ready["checks"]["thermal"]["required"], False)
+            self.assertTrue(ready["ready"], {k: v for k, v in ready["checks"].items() if not v["ok"]})
+
+    def test_thermal_check_is_optional_in_every_state(self):
+        controller = _load_controller()
+        with tempfile.TemporaryDirectory() as tmp:
+            device = Path(tmp) / "thermal0"
+            missing = controller._thermal_check({"THERMAL_ENABLED": "true", "THERMAL_DEVICE": str(device)})
+            self.assertFalse(missing["ok"])
+            self.assertIs(missing["required"], False)
+            self.assertIn("not detected", missing["detail"])
+            self.assertNotIn(str(device), missing["detail"])
+
+            device.touch()
+            present = controller._thermal_check({"THERMAL_ENABLED": "true", "THERMAL_DEVICE": str(device)})
+            self.assertTrue(present["ok"])
+
+        disabled = controller._thermal_check({"THERMAL_ENABLED": "false"})
+        self.assertFalse(disabled["ok"])
+        self.assertIn("Disabled", disabled["detail"])
+        unconfigured = controller._thermal_check({"THERMAL_ENABLED": "true"})
+        self.assertIs(unconfigured["required"], False)
 
     def test_status_returns_idle_after_transfer_complete(self):
         controller = _load_controller()
