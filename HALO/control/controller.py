@@ -80,6 +80,39 @@ def _load_capture_env():
     return config
 
 
+def _time_sync_info():
+    synced = run('timedatectl', 'show', '-p', 'NTPSynchronized', '--value').stdout.strip() == 'yes'
+    delay = offset = server = None
+    ts_out = run('timedatectl', 'timesync-status', timeout=5).stdout
+    for line in ts_out.splitlines():
+        if ':' not in line:
+            continue
+        key, val = line.split(':', 1)
+        key = key.strip()
+        val = val.strip()
+        if key == 'Delay':
+            delay = val
+        elif key == 'Offset':
+            offset = val
+        elif key == 'Server':
+            server = val
+    parts = ['SENSE NTP']
+    if synced:
+        if delay:
+            parts.append(f'Delay {delay}')
+        if offset:
+            parts.append(f'Offset {offset}')
+    else:
+        parts.append('unsynced')
+    return {
+        'ok': synced,
+        'detail': ' · '.join(parts),
+        'delay': delay,
+        'offset': offset,
+        'server': server,
+    }
+
+
 def readiness():
     config = _load_capture_env()
     cameras = run('rpicam-hello', '--list-cameras', timeout=15)
@@ -96,7 +129,7 @@ def readiness():
         'imu': {'ok': config.get('IMU_ENABLED') == 'true' and (live_imu_ok or probe_i2c(int(config.get('IMU_ADDRESS', '0x4a'), 0), imu_bus)), 'detail': f'BNO085 I²C bus {imu_bus}'},
         'light': {'ok': config.get('LIGHT_ENABLED') == 'true' and (live_light_ok or probe_i2c(int(config.get('LIGHT_ADDRESS', '0x23'), 0), light_bus)), 'detail': f'BH1750 I²C bus {light_bus}'},
         'thermal': {'ok': config.get('THERMAL_ENABLED') == 'true' and bool(thermal) and Path(thermal).exists(), 'detail': thermal or 'not configured'},
-        'time_sync': {'ok': run('timedatectl', 'show', '-p', 'NTPSynchronized', '--value').stdout.strip() == 'yes', 'detail': 'SENSE NTP'},
+        'time_sync': _time_sync_info(),
         'disk': {'ok': free >= MIN_START, 'detail': f'{free / 1024**3:.1f} GiB free; 5 GiB required'},
     }
     return {'ready': all(v['ok'] for v in checks.values()), 'checks': checks,

@@ -140,6 +140,7 @@ class LiveTelemetryTests(unittest.TestCase):
             )
             fake_cam = type("Cam", (), {"stdout": "0 : imx\n1 : imx\n", "stderr": ""})()
             fake_ntp = type("Ntp", (), {"stdout": "yes\n", "stderr": ""})()
+            fake_ts = type("Ts", (), {"stdout": "       Server: 10.42.10.1\n       Offset: +0.312ms\n        Delay: 4.689ms\n", "stderr": ""})()
             probed = []
 
             def fake_probe(address, bus_num=1):
@@ -149,13 +150,15 @@ class LiveTelemetryTests(unittest.TestCase):
             with patch.object(controller, "ROOT", root), \
                  patch.object(controller, "DATA", root / "data"), \
                  patch.object(controller, "read_live_telemetry", return_value={}), \
-                 patch.object(controller, "run", side_effect=[fake_cam, fake_ntp]), \
+                 patch.object(controller, "run", side_effect=[fake_cam, fake_ntp, fake_ts]), \
                  patch.object(controller, "probe_i2c", side_effect=fake_probe):
                 ready = controller.readiness()
 
             self.assertIn((0x4A, 1), probed)
             self.assertIn((0x23, 3), probed)
             self.assertEqual(ready["checks"]["light"]["detail"], "BH1750 I²C bus 3")
+            self.assertEqual(ready["checks"]["time_sync"]["delay"], "4.689ms")
+            self.assertIn("Delay 4.689ms", ready["checks"]["time_sync"]["detail"])
 
     def test_status_returns_idle_after_transfer_complete(self):
         controller = _load_controller()

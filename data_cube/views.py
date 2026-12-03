@@ -7,7 +7,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.conf import settings
-import redis, json, subprocess, logging, os, sqlite3, shutil, time
+import redis, json, subprocess, logging, os, re, sqlite3, shutil, time
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -623,6 +623,84 @@ def sense_home(request):
     })
 
 
+def _parse_timesync_ntp_message(raw_text: str) -> dict:
+    """Parse systemd-timesyncd NTPMessage D-Bus reply into delay_ms and offset_ms."""
+    uint32s = [int(v) for v in re.findall(r'\buint32\s+(\d+)', raw_text)]
+    uint64s = [int(v) for v in re.findall(r'\buint64\s+(\d+)', raw_text)]
+    if len(uint64s) < 8:
+        return {}
+    # NTPMessage uint64 fields: root_delay, root_dispersion, t1, t2, t3, t4, packet_count, jitter
+    t1, t2, t3, t4, packets, jitter = uint64s[2], uint64s[3], uint64s[4], uint64s[5], uint64s[6], uint64s[7]
+    if packets == 0 or t1 == 0 or t4 == 0:
+        return {'packets': packets}
+    delay_us = (t4 - t1) - (t3 - t2)
+    offset_us = ((t2 - t1) + (t3 - t4)) / 2.0
+    return {
+        'stratum': uint32s[3] if len(uint32s) >= 4 else None,
+        'delay_ms': round(delay_us / 1000.0, 2),
+        'offset_ms': round(offset_us / 1000.0, 2),
+        'jitter_ms': round(jitter / 1000.0, 2),
+        'packets': packets,
+    }
+
+
+def _sense_time_sync() -> dict:
+    """Query host systemd-timedated / systemd-timesyncd over D-Bus for SENSE->UTC NTP metrics."""
+    info = {
+        'synchronized': None,
+        'server': None,
+        'delay_ms': None,
+        'offset_ms': None,
+        'jitter_ms': None,
+        'stratum': None,
+        'packets': None,
+    }
+    try:
+        td = subprocess.run(
+            [
+                'dbus-send', '--system', '--print-reply',
+                '--dest=org.freedesktop.timedate1', '/org/freedesktop/timedate1',
+                'org.freedesktop.DBus.Properties.Get',
+                'string:org.freedesktop.timedate1', 'string:NTPSynchronized',
+            ],
+            text=True, capture_output=True, timeout=2,
+        )
+        if td.returncode == 0:
+            if 'boolean true' in td.stdout:
+                info['synchronized'] = True
+            elif 'boolean false' in td.stdout:
+                info['synchronized'] = False
+
+        sn = subprocess.run(
+            [
+                'dbus-send', '--system', '--print-reply',
+                '--dest=org.freedesktop.timesync1', '/org/freedesktop/timesync1',
+                'org.freedesktop.DBus.Properties.Get',
+                'string:org.freedesktop.timesync1.Manager', 'string:ServerName',
+            ],
+            text=True, capture_output=True, timeout=2,
+        )
+        if sn.returncode == 0:
+            m = re.search(r'string\s+"([^"]+)"', sn.stdout)
+            if m:
+                info['server'] = m.group(1)
+
+        nm = subprocess.run(
+            [
+                'dbus-send', '--system', '--print-reply',
+                '--dest=org.freedesktop.timesync1', '/org/freedesktop/timesync1',
+                'org.freedesktop.DBus.Properties.Get',
+                'string:org.freedesktop.timesync1.Manager', 'string:NTPMessage',
+            ],
+            text=True, capture_output=True, timeout=2,
+        )
+        if nm.returncode == 0:
+            info.update(_parse_timesync_ntp_message(nm.stdout))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return info
+
+
 @staff_member_required(login_url='admin_login')
 def sense_system_status(request):
     """Returns SENSE collection status and live CPU/RAM/Storage metrics."""
@@ -637,6 +715,7 @@ def sense_system_status(request):
         'recording_available': settings.SENSE_HARDWARE_AVAILABLE,
         'campaign': state,
         'system': _sense_system_metrics(),
+        'time_sync': _sense_time_sync(),
         'mbtiles_available': Path(settings.OFFLINE_MBTILES_PATH).is_file(),
     })
 

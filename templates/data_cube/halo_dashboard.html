@@ -345,7 +345,8 @@
                 conn.textContent = halo.online ? 'Online' : 'Offline';
                 conn.className = 'value ' + (halo.online ? 'text-success' : 'text-danger');
                 setText('halo-stage', (halo.stage || 'offline').replaceAll('_', ' '));
-                setText('halo-ntp', checks.time_sync ? (checks.time_sync.ok ? 'Synced' : 'Unsynced') : '--');
+                const ts = checks.time_sync;
+                setText('halo-ntp', ts ? (ts.ok ? (ts.delay ? 'Synced (' + ts.delay + ')' : 'Synced') : 'Unsynced') : '--');
                 setText('halo-free', ready.free_bytes != null ? (ready.free_bytes / 1073741824).toFixed(1) : '--');
                 setText('halo-outbox', tel.live_outbox_frames != null ? tel.live_outbox_frames : '--');
 
