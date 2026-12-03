@@ -22,8 +22,9 @@ sudo docker compose logs -f extractor
 HALO reaches the Internet through SENSE: the PACE hotspot runs in
 NetworkManager "shared" mode (NAT), and HALO's static `PACE` profile uses
 SENSE's DNS forwarder (`nmcli con mod PACE ipv4.dns 10.42.10.1`). This only
-works while SENSE itself has an uplink. HALO has no GitHub credentials, so
-code still reaches it as a `git bundle` from the laptop. `--no-build` uses its
+works while SENSE itself has an uplink. HALO then pulls the public repository
+directly (`git pull --ff-only origin <branch>`); without an uplink, sync it
+with a `git bundle` from the laptop. `--no-build` uses its
 installed `halo-camera-capture:local` image; rebuild only on purpose. Capture code, configuration and recordings are now under
 this `HALO/` directory. SENSE's mirrored source is in the sibling `SENSE/`
 directory, without SENSE's live database, keys or received image data.
