@@ -483,7 +483,9 @@ def cleanup(session_id, digest, manifest_hash):
 def _capture_preview_stream(name, cmd, out_path, timeout):
     try:
         proc = subprocess.run(cmd, text=True, capture_output=True, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except subprocess.TimeoutExpired:
+        return name, None, f'{name.capitalize()} camera timed out (no frames received)'
+    except OSError as exc:
         return name, None, str(exc)[:160]
     if proc.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 0:
         encoded = base64.b64encode(out_path.read_bytes()).decode('ascii')
@@ -546,7 +548,7 @@ def preview():
                         '-q:v', '4', str(tmp / 'thermal.jpg'),
                     ],
                     tmp / 'thermal.jpg',
-                    5,
+                    3,
                 ))
             else:
                 errors['thermal'] = 'Thermal disabled or device missing'

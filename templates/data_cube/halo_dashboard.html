@@ -95,7 +95,6 @@
                 <div style="height: 110px;">
                     <canvas id="lightChart"></canvas>
                 </div>
-                <small class="text-center text-muted mt-1 d-block" id="light-source">Illuminance (lux)</small>
             </div>
         </div>
     </div>
@@ -262,13 +261,6 @@
 
         if (light && light.lux != null) {
             setText('light-lux', Number(light.lux).toFixed(1));
-            if (light.source === 'live_recording' || light.source === 'live') {
-                setText('light-source', 'Live BH1750 (recording)');
-            } else if (light.source === 'live_idle') {
-                setText('light-source', 'Live BH1750 (idle)');
-            } else {
-                setText('light-source', 'Latest session: ' + light.session_id);
-            }
             pushSeries(lightChart, [Number(light.lux)]);
         } else {
             setText('light-lux', '--');
