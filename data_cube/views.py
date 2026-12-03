@@ -701,6 +701,65 @@ def _sense_time_sync() -> dict:
     return info
 
 
+def _sense_power_info() -> dict:
+    """Read 5V input voltage and undervoltage/throttling flags via vcgencmd or rpi_volt hwmon."""
+    ext5v = None
+    thr_val = None
+    if shutil.which('vcgencmd'):
+        try:
+            adc = subprocess.run(['vcgencmd', 'pmic_read_adc'], text=True, capture_output=True, timeout=2)
+            if adc.returncode == 0:
+                m = re.search(r'EXT5V_V\s+volt\(\d+\)=([0-9.]+)V', adc.stdout)
+                if m:
+                    ext5v = round(float(m.group(1)), 2)
+            thr = subprocess.run(['vcgencmd', 'get_throttled'], text=True, capture_output=True, timeout=2)
+            if thr.returncode == 0:
+                m_thr = re.search(r'throttled=0x([0-9a-fA-F]+)', thr.stdout.strip())
+                if m_thr:
+                    thr_val = int(m_thr.group(1), 16)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+
+    hwmon_alarm = None
+    if thr_val is None:
+        try:
+            for hw in Path('/sys/class/hwmon').glob('hwmon*'):
+                name_file = hw / 'name'
+                alarm_file = hw / 'in0_lcrit_alarm'
+                if name_file.is_file() and alarm_file.is_file() and name_file.read_text().strip() == 'rpi_volt':
+                    hwmon_alarm = alarm_file.read_text().strip() == '1'
+                    break
+        except OSError:
+            pass
+
+    undervolt_now = bool((thr_val is not None and (thr_val & 0x1)) or hwmon_alarm)
+    undervolt_past = bool(thr_val is not None and (thr_val & 0x10000))
+    low_voltage = bool(ext5v is not None and ext5v < 4.75)
+
+    if ext5v is None and thr_val is None and hwmon_alarm is None:
+        return {'ok': None, 'detail': 'PMIC unavailable', 'ext5v_v': None, 'throttled': None}
+
+    ok = not (undervolt_now or undervolt_past or low_voltage)
+    parts = []
+    if ext5v is not None:
+        parts.append(f'{ext5v:.2f} V')
+    if undervolt_now or low_voltage:
+        parts.append('Undervoltage (< 4.75 V)')
+    elif undervolt_past:
+        parts.append('Undervoltage occurred since boot')
+    elif thr_val is not None and (thr_val & 0xE):
+        parts.append('Thermal/freq throttled')
+    else:
+        parts.append('OK')
+
+    return {
+        'ok': ok,
+        'detail': ' · '.join(parts),
+        'ext5v_v': ext5v,
+        'throttled': f'0x{thr_val:x}' if thr_val is not None else None,
+    }
+
+
 @staff_member_required(login_url='admin_login')
 def sense_system_status(request):
     """Returns SENSE collection status and live CPU/RAM/Storage metrics."""
@@ -716,6 +775,7 @@ def sense_system_status(request):
         'campaign': state,
         'system': _sense_system_metrics(),
         'time_sync': _sense_time_sync(),
+        'power': _sense_power_info(),
         'mbtiles_available': Path(settings.OFFLINE_MBTILES_PATH).is_file(),
     })
 

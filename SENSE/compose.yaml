@@ -104,7 +104,10 @@ services:
     volumes:
       - ./config/dashboard-internal.token:/config/dashboard-internal.token:ro
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      - /usr/bin/vcgencmd:/usr/bin/vcgencmd:ro
       - ${PACE_DATA_DIR:-./data}:/data:ro
+    devices:
+      - /dev/vcio:/dev/vcio
     depends_on:
       pace-db:
         condition: service_healthy
