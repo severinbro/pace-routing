@@ -47,7 +47,7 @@ class LiveUploaderTests(unittest.TestCase):
                 "1000500000000,0.0,0.0,0.0,1.0\n",
                 encoding="utf-8",
             )
-            calib = root / "calibration_v5.yaml"
+            calib = root / "calibration_v6.yaml"
             calib.write_text(
                 "imu_bno085:\n  R_left_from_imu: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]\n",
                 encoding="utf-8",

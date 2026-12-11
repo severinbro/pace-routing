@@ -291,7 +291,7 @@ def _rotmat_to_euler_deg(r: list[list[float]]) -> tuple[float, float, float]:
 
 
 def load_r_left_from_imu(calibration_path: Path | None) -> list[list[float]] | None:
-    """Parse imu_bno085.R_left_from_imu (3x3) from calibration_v5.yaml without PyYAML."""
+    """Parse imu_bno085.R_left_from_imu (3x3) from calibration_v6.yaml without PyYAML."""
     if calibration_path is None or not calibration_path.is_file():
         return None
     try:
@@ -605,7 +605,7 @@ def process_live_outbox_once(
 def live_upload_loop(data_root: Path, stop_event: threading.Event) -> None:
     max_frames = int(os.environ.get("LIVE_OUTBOX_MAX_FRAMES", "120"))
     image_rotation = int(os.environ.get("IMAGE_ROTATION", "180"))
-    calib_env = os.environ.get("HALO_CALIBRATION_FILE", "/etc/halo-camera/config/calibration_v5.yaml").strip()
+    calib_env = os.environ.get("HALO_CALIBRATION_FILE", "/etc/halo-camera/config/calibration_v6.yaml").strip()
     r_left_from_imu = load_r_left_from_imu(Path(calib_env) if calib_env else None)
     LOG.info(
         "Live upload thread started (max_frames=%d, imu_calibrated=%s)",

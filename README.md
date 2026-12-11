@@ -16,7 +16,7 @@ pace-routing/
 │   └── data/                           # Live SENSE data only on SENSE Pi
 └── HALO/                               # Capture, extraction, upload, control
     ├── compose.yaml
-    ├── 3d_print_files/                 # HALO V5 STL print files
+    ├── 3d_print_files/                 # HALO V6 STL print files
     ├── capture/ control/ config/ tests/
     └── data/                           # Live HALO data only on HALO Pi
 ```
