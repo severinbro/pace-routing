@@ -1,6 +1,9 @@
 # HALO dashboard controller deployment
 
 SENSE connects to the HALO controller as `<halo-user>@10.42.10.2` over PACE Wi-Fi.
+On the merged SENSE-HALO unit the controller runs on SENSE itself: the target
+is `<sense-user>@10.42.10.1`, and the restricted key entry is in SENSE's own
+`~/.ssh/authorized_keys` (see [HALO/README.md](../README.md#merged-sense-halo-unit)).
 On HALO, the controller runs as `<halo-user>` from
 `/path/to/pace-routing/HALO/control/`. The restricted dashboard
 key entry in that account's `~/.ssh/authorized_keys` uses

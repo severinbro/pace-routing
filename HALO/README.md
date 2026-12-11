@@ -5,6 +5,39 @@ a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left 
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
 In the HALO Controller (`/halo/`), staff can switch between **Standard** (extract stereo pairs and transfer finished sessions to SENSE) and **3D / SfM (Local on HALO)** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data locally on HALO without auto-transfer or cleanup).
 
+## Merged SENSE-HALO unit
+
+SENSE and HALO now run on one Raspberry Pi 5, the SENSE Pi with its NVMe SSD.
+This `HALO/` stack runs there next to the SENSE stack; the separate HALO Pi is
+no longer used. The cameras, the BNO085 (bus 1) and the BH1750 (bus 3) are
+connected to the SENSE Pi. Until the two stacks are joined, they keep their
+interfaces: the SENSE dashboard controls HALO over SSH, and the uploader
+sends sessions over HTTPS, both to SENSE's own PACE address `10.42.10.1`.
+
+One-time setup on SENSE, from this `HALO/` directory (local files only;
+none of them belongs in Git):
+
+```bash
+cp .env.example .env                       # check the group IDs
+cp config/capture.env.example config/capture.env
+install -m 600 ../SENSE/config/upload.token config/halo-upload.token
+install -m 644 ../SENSE/config/certs/server.crt config/sense-server.crt
+sudo install -m 644 config/99-halo-redis.conf /etc/sysctl.d/
+sudo sysctl -p /etc/sysctl.d/99-halo-redis.conf
+docker compose build extractor             # halo-camera-capture:local
+docker pull redis:7.4-alpine
+sudo docker compose up -d --no-build --pull never redis extractor uploader telemetry
+```
+
+For the dashboard, append the restricted key entry to SENSE's own
+`~/.ssh/authorized_keys`:
+`restrict,command="<repo>/HALO/control/forced_command.sh" <contents of ../SENSE/config/halo-dashboard-key.pub>`.
+Add SENSE's host key to `../SENSE/config/halo-known-hosts`
+(`ssh-keyscan -t ed25519 10.42.10.1 >> ../SENSE/config/halo-known-hosts`), set
+`HALO_SSH_TARGET=<sense-user>@10.42.10.1` in `../SENSE/.env`, and recreate the
+`dashboard` service. The HALO time-sync dispatcher (`90-halo-timesync`) is
+not needed: the merged unit uses SENSE's own clock.
+
 ## Setup and timed recording
 
 Sign in to the HALO Pi as `<halo-user>` and run these commands from
@@ -169,7 +202,9 @@ rm -- data/sessions/SESSION_ID/.transfer_pending
 
 ## Ambient light sensor
 
-The BH1750 shares I²C bus 1 with the BNO085 at a different address. HALO
+On the merged SENSE-HALO unit the BH1750 has its own I²C bus 3 (Pi pins 15/16,
+`LIGHT_I2C_BUS=3`, `PACE_LIGHT_I2C_DEVICE=/dev/i2c-3`); see the wiring in
+[SENSE/README.md](../SENSE/README.md#environmental-sensors). HALO
 uses `LIGHT_ADDRESS=0x23` by default; set it to `0x5c` if the module's address
 pin is high. Verify the breakout's pin labels before connecting it to the
 Pi's 3.3 V I²C bus. `LIGHT_ENABLED=true` records during each timed session at
@@ -188,13 +223,13 @@ present, `light.csv` is checksummed and included in the SENSE upload archive.
 To test the light sensor without CSI cameras, run from the HALO project folder:
 
 ```bash
-i2cdetect -y 1 0x23 0x23
+i2cdetect -y 3 0x23 0x23
 light_test_id="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "data/light-test/$light_test_id"
 sudo docker compose run --rm --no-deps --entrypoint python3 capture \
   /app/capture/bin/light_logger.py \
   --output "/data/light-test/$light_test_id/light.csv" \
-  --bus 1 --address 0x23 --interval 0.2 --duration 5
+  --bus 3 --address 0x23 --interval 0.2 --duration 5
 head "data/light-test/$light_test_id/light.csv"
 ```
 
@@ -319,7 +354,7 @@ and completion markers. Raw video is left on HALO by default
 exactly its transmitted files. The `config/capture.env` settings specify
 `SENSE_UPLOAD_HOST`, `SENSE_TLS_NAME`, and `SENSE_HTTPS_PORT`. On the PACE
 WLAN, use `SENSE_UPLOAD_HOST=10.42.10.1`,
-`SENSE_TLS_NAME=pace-sense.local`, and `SENSE_HTTPS_PORT=18443`. The TLS name
+`SENSE_TLS_NAME=pace-sense.local`, and `SENSE_HTTPS_PORT=443`. The TLS name
 matches the copied SENSE certificate while the connection uses its WLAN IP.
 
 The uploader mounts `config/halo-upload.token` and `config/sense-server.crt`
@@ -340,8 +375,9 @@ the local processed copy and validates local checksums before removing
 `data/sessions/<SESSION_ID>/`. The session metadata and verification receipts
 remain. An unverified transfer does not trigger cleanup.
 
-Redis remains private to the HALO Compose network. The Pi-to-Pi connection is
-HTTPS through SENSE's published port 18443; the two Docker networks are separate.
+Redis remains private to the HALO Compose network. On the merged unit the
+upload is HTTPS to SENSE's own Nginx on `10.42.10.1:443`; the two Docker
+networks stay separate.
 
 ## Time synchronization over PACE
 
