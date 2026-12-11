@@ -16,7 +16,7 @@ import zipfile
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 
@@ -65,7 +65,8 @@ def control_request(path, method='GET'):
 @_require_halo_enabled
 @require_GET
 def halo_home(request):
-    return render(request, 'data_cube/halo_home.html')
+    # SENSE and HALO share one Controller page on the merged unit.
+    return redirect('sense_home')
 
 
 @staff_member_required(login_url='admin_login')
@@ -305,20 +306,14 @@ def _stream_halo_export(session_id: str, kind: str, filename: str, content_type:
 @_require_halo_enabled
 @require_GET
 def halo_dashboard(request):
-    return render(request, 'data_cube/halo_dashboard.html')
+    return redirect('dashboard_tab')
 
 
 @staff_member_required(login_url='admin_login')
 @_require_halo_enabled
 @require_GET
 def halo_data(request):
-    sessions, halo_online = _collect_halo_sessions()
-    return render(request, 'data_cube/halo_data.html', {
-        'sessions': sessions,
-        'halo_online': halo_online,
-        'total_sessions': len(sessions),
-        'total_pairs': sum(s['pairs'] or 0 for s in sessions),
-    })
+    return redirect('data_browser')
 
 
 @staff_member_required(login_url='admin_login')

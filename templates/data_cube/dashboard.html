@@ -4,16 +4,7 @@
 {% block content %}
 
 <div class="container-fluid px-2 px-md-4 py-3">
-    <div class="text-center mb-4">
-        <div class="pace-icon-tile pace-icon-tile-mint mx-auto mb-3"><i class="bi bi-cpu"></i></div>
-        <h1>SENSE</h1>
-        <p class="text-muted">Live environmental telemetry and sensor data.</p>
-        <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
-            <a href="{% url 'sense_home' %}" class="btn btn-pace-outline"><i class="bi bi-sliders"></i> SENSE Controller</a>
-            <a href="{% url 'dashboard_tab' %}" class="btn btn-pace-mint" aria-current="page"><i class="bi bi-clipboard-data"></i> Sensor Dashboard</a>
-            <a href="{% url 'data_browser' %}" class="btn btn-pace-outline"><i class="bi bi-database"></i> Data &amp; Export</a>
-        </div>
-    </div>
+    {% include "data_cube/_sense_halo_header.html" with page="dashboard" subtitle="Live environmental sensors, cameras, light and motion." %}
     {% if not hardware_available %}
     <div class="alert alert-warning pace-card p-3 mb-3" role="status">
         The SENSE sensor worker is not configured (<code>SENSE_HARDWARE_AVAILABLE=false</code>). Live sensor readings may be empty.
@@ -164,9 +155,28 @@
                 <small class="text-center text-muted mt-1 d-block">Sensor Satellites</small>
             </div>
         </div>
+
+        <!-- Card 3: Ambient Light (BH1750) -->
+        {% if halo_enabled %}
+        <div class="col-md-4">
+            <div class="pace-card h-100 p-4">
+                <div class="pace-section-title">
+                    <div class="pace-icon-tile pace-icon-tile-sun"><i class="bi bi-brightness-high-fill"></i></div>
+                    Ambient Light (BH1750)
+                </div>
+                <div class="d-flex justify-content-center align-items-end mb-2">
+                    <span class="pace-big-num me-2" id="light-lux">--</span>
+                    <span class="text-muted pb-2 fs-5">lux</span>
+                </div>
+                <div style="height: 110px;">
+                    <canvas id="lightChart"></canvas>
+                </div>
+            </div>
+        </div>
+        {% endif %}
     </div>
 
-    <div class="row g-3">
+    <div class="row g-3 mb-3">
 
         <div class="col-md-6">
             <div class="pace-card h-100 p-4">
@@ -210,6 +220,121 @@
             </div>
         </div>
     </div>
+
+    {% if halo_enabled %}
+    <div class="row g-3 mb-3">
+        <!-- Cameras & Thermal -->
+        <div class="col-md-4">
+            <div class="pace-card h-100 p-4">
+                <div class="pace-section-title">
+                    <div class="pace-icon-tile pace-icon-tile-coral"><i class="bi bi-camera-video"></i></div>
+                    Optics &amp; Thermal
+                </div>
+                <div class="text-center mb-3">
+                    <span class="pace-badge bg-white" id="ready-badge">
+                        Readiness: <span id="ready-label">--</span>
+                    </span>
+                </div>
+                <div class="d-flex flex-column gap-1">
+                    <div class="pace-data-row">
+                        <span class="label">Stereo RGB</span>
+                        <span class="value small" id="check-cameras">--</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">Thermal (LWIR)</span>
+                        <span class="value small" id="check-thermal">--</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">BNO085 / BH1750</span>
+                        <span class="value small" id="check-i2c">--</span>
+                    </div>
+                    <div class="pace-data-row">
+                        <span class="label">Session</span>
+                        <span class="value font-monospace small" id="halo-session">--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Camera Preview (On-Demand / Idle) -->
+        <div class="col-md-8">
+            <div class="pace-card h-100 p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="pace-section-title mb-0">
+                        <div class="pace-icon-tile pace-icon-tile-sky"><i class="bi bi-camera"></i></div>
+                        Camera Preview
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <small class="text-muted" id="preview-status">Click "Refresh Snapshot" to capture (0% idle CPU)</small>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="preview-auto-toggle">
+                            <label class="form-check-label small" for="preview-auto-toggle">Auto-Refresh (5 s)</label>
+                        </div>
+                        <button type="button" class="btn btn-pace-outline btn-sm" id="preview-refresh-btn">
+                            <i class="bi bi-arrow-clockwise"></i> Refresh Snapshot
+                        </button>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="small text-muted text-uppercase fw-bold mb-1 text-center">Left RGB</div>
+                        <div class="rounded overflow-hidden d-flex align-items-center justify-content-center" style="height: 190px; background: #111;">
+                            <img id="preview-img-left" alt="Left RGB preview" class="d-none w-100 h-100 object-fit-contain">
+                            <span id="preview-empty-left" class="text-muted small px-2 text-center">No snapshot yet</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="small text-muted text-uppercase fw-bold mb-1 text-center">Right RGB</div>
+                        <div class="rounded overflow-hidden d-flex align-items-center justify-content-center" style="height: 190px; background: #111;">
+                            <img id="preview-img-right" alt="Right RGB preview" class="d-none w-100 h-100 object-fit-contain">
+                            <span id="preview-empty-right" class="text-muted small px-2 text-center">No snapshot yet</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="small text-muted text-uppercase fw-bold mb-1 text-center">Thermal (LWIR)</div>
+                        <div class="rounded overflow-hidden d-flex align-items-center justify-content-center" style="height: 190px; background: #111;">
+                            <img id="preview-img-thermal" alt="Thermal preview" class="d-none w-100 h-100 object-fit-contain">
+                            <span id="preview-empty-thermal" class="text-muted small px-2 text-center">No snapshot yet</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 2: Motion & Orientation (BNO085) -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-12">
+            <div class="pace-card h-100 p-4">
+                <div class="pace-section-title">
+                    <div class="pace-icon-tile pace-icon-tile-lavender"><i class="bi bi-activity"></i></div>
+                    Motion &amp; Orientation (BNO085)
+                </div>
+                <p class="text-muted small" id="halo-telemetry-source">Polling camera-unit telemetry…</p>
+                <div class="row">
+                    <div class="col-md-6 border-end border-3">
+                        <h6 class="text-center text-muted small text-uppercase">Acceleration (m/s²)</h6>
+                        <div style="height: 200px;"><canvas id="accelChart"></canvas></div>
+                        <div class="row text-center mt-3 g-2">
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Acc X</small><span class="fw-bold fs-5" id="accX">--</span> m/s²</div>
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Acc Y</small><span class="fw-bold fs-5" id="accY">--</span> m/s²</div>
+                            <div class="col-4"><small class="text-muted d-block">Acc Z</small><span class="fw-bold fs-5" id="accZ">--</span> m/s²</div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="text-center text-muted small text-uppercase">Rotation (Degrees)</h6>
+                        <div style="height: 200px;"><canvas id="gyroChart"></canvas></div>
+                        <div class="row text-center mt-3 g-2">
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Pitch (X)</small><span class="fw-bold fs-5" id="angPitch">--</span>°</div>
+                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Roll (Y)</small><span class="fw-bold fs-5" id="angRoll">--</span>°</div>
+                            <div class="col-4"><small class="text-muted d-block">Yaw (Z)</small><span class="fw-bold fs-5" id="angYaw">--</span>°</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 </div>
 
 <script>
@@ -434,4 +559,265 @@
     setInterval(updateData, 1000);
     setInterval(updateSenseSystem, 5000);
 </script>
+{% if halo_enabled %}
+<script>
+(function () {
+    const MAX_DATA_POINTS = 30;
+    const telemetryUrl = '{% url "halo_telemetry" %}';
+    const statusUrl = '{% url "halo_status" %}';
+    const previewUrl = '{% url "halo_preview" %}';
+    const chartOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        elements: { point: { radius: 0 }, line: { borderWidth: 2, tension: 0.3 } },
+        scales: { x: { display: false }, y: { beginAtZero: false } },
+        plugins: { legend: { position: 'top', labels: { boxWidth: 10 } } }
+    };
+
+    const accelChart = new Chart(document.getElementById('accelChart'), {
+        type: 'line',
+        data: {
+            labels: Array(MAX_DATA_POINTS).fill(''),
+            datasets: [
+                { label: 'Acc X', borderColor: '#FF6B6B', data: [] },
+                { label: 'Acc Y', borderColor: '#4ECDC4', data: [] },
+                { label: 'Acc Z', borderColor: '#B19CD9', data: [] }
+            ]
+        },
+        options: chartOptions
+    });
+
+    const gyroChart = new Chart(document.getElementById('gyroChart'), {
+        type: 'line',
+        data: {
+            labels: Array(MAX_DATA_POINTS).fill(''),
+            datasets: [
+                { label: 'Pitch', borderColor: '#FFD93D', data: [] },
+                { label: 'Roll', borderColor: '#6EC6FF', data: [] },
+                { label: 'Yaw', borderColor: '#FF6B6B', data: [] }
+            ]
+        },
+        options: chartOptions
+    });
+
+    const lightChart = new Chart(document.getElementById('lightChart'), {
+        type: 'line',
+        data: {
+            labels: Array(MAX_DATA_POINTS).fill(''),
+            datasets: [{
+                label: 'Lux',
+                borderColor: '#FFD93D',
+                backgroundColor: 'rgba(255, 217, 61, 0.15)',
+                data: [],
+                fill: true
+            }]
+        },
+        options: {
+            ...chartOptions,
+            scales: { x: { display: false }, y: { beginAtZero: true } }
+        }
+    });
+
+    function pushSeries(chart, values) {
+        values.forEach((val, idx) => {
+            chart.data.datasets[idx].data.push(val);
+            if (chart.data.datasets[idx].data.length > MAX_DATA_POINTS) {
+                chart.data.datasets[idx].data.shift();
+            }
+        });
+        chart.update('none');
+    }
+
+    function setText(id, val) {
+        document.getElementById(id).textContent = val;
+    }
+
+    function applyTelemetry(tel, haloOnline, errorMsg) {
+        const imu = tel.imu || null;
+        const light = tel.light || null;
+
+        if (light && light.lux != null) {
+            setText('light-lux', Number(light.lux).toFixed(1));
+            pushSeries(lightChart, [Number(light.lux)]);
+        } else {
+            setText('light-lux', '--');
+        }
+
+        if (imu) {
+            setText('accX', imu.accel_x != null ? Number(imu.accel_x).toFixed(2) : '--');
+            setText('accY', imu.accel_y != null ? Number(imu.accel_y).toFixed(2) : '--');
+            setText('accZ', imu.accel_z != null ? Number(imu.accel_z).toFixed(2) : '--');
+            setText('angPitch', imu.pitch_deg != null ? Number(imu.pitch_deg).toFixed(1) : '--');
+            setText('angRoll', imu.roll_deg != null ? Number(imu.roll_deg).toFixed(1) : '--');
+            setText('angYaw', imu.yaw_deg != null ? Number(imu.yaw_deg).toFixed(1) : '--');
+            if (imu.source === 'live_recording' || imu.source === 'live') {
+                setText('halo-telemetry-source', 'Live stream (recording: ' + (imu.session_id || 'active') + ')');
+            } else if (imu.source === 'live_idle') {
+                setText('halo-telemetry-source', 'Live sensors (idle — not recording)');
+            } else {
+                setText('halo-telemetry-source', 'Showing latest recorded session (' + imu.session_id + ')');
+            }
+            if (imu.accel_x != null && imu.accel_y != null && imu.accel_z != null) {
+                pushSeries(accelChart, [imu.accel_x, imu.accel_y, imu.accel_z]);
+            }
+            if (imu.pitch_deg != null && imu.roll_deg != null && imu.yaw_deg != null) {
+                pushSeries(gyroChart, [imu.pitch_deg, imu.roll_deg, imu.yaw_deg]);
+            }
+        } else if (light && light.source === 'live_idle') {
+            setText('halo-telemetry-source', 'Live light sensor (idle — waiting for IMU)');
+        } else {
+            setText('halo-telemetry-source', haloOnline ? 'Camera unit online — no IMU samples yet.' : (errorMsg || 'Camera unit offline'));
+        }
+    }
+
+    let telemetryInFlight = false;
+    function refreshTelemetry() {
+        if (document.hidden || telemetryInFlight) {
+            return;
+        }
+        telemetryInFlight = true;
+        fetch(telemetryUrl, { credentials: 'same-origin' })
+            .then(res => res.json())
+            .then(payload => {
+                applyTelemetry(payload.telemetry || {}, Boolean(payload.online), payload.error);
+            })
+            .catch(err => {
+                setText('halo-telemetry-source', 'Error polling IMU/light telemetry: ' + err.message);
+            })
+            .finally(() => {
+                telemetryInFlight = false;
+            });
+    }
+
+    let statusInFlight = false;
+    let isRecordingActive = false;
+    function refreshStatus() {
+        if (document.hidden || statusInFlight) {
+            return;
+        }
+        statusInFlight = true;
+        fetch(statusUrl, { credentials: 'same-origin' })
+            .then(res => res.json())
+            .then(payload => {
+                const halo = payload.halo || {};
+                isRecordingActive = Boolean(halo.recording_active);
+                const previewBtn = document.getElementById('preview-refresh-btn');
+                if (previewBtn && !previewInFlight) {
+                    previewBtn.disabled = isRecordingActive;
+                }
+                const ready = halo.readiness || {};
+                const checks = ready.checks || {};
+                const tel = halo.telemetry || {};
+                const imu = tel.imu || null;
+
+                const readyBadge = document.getElementById('ready-badge');
+                const readyLabel = document.getElementById('ready-label');
+                readyLabel.textContent = ready.ready ? 'Ready' : 'Blocked';
+                readyBadge.style.background = ready.ready ? '#4ECDC4' : '#FF6B6B';
+                readyBadge.style.color = '#fff';
+
+                setText('check-cameras', checks.stereo_cameras ? checks.stereo_cameras.detail : '--');
+                setText('check-thermal', checks.thermal ? (checks.thermal.ok ? 'OK' : (checks.thermal.required === false ? 'Optional' : 'Missing')) : '--');
+                const imuOk = checks.imu && checks.imu.ok ? 'OK' : 'Missing';
+                const lightOk = checks.light && checks.light.ok ? 'OK' : 'Missing';
+                setText('check-i2c', imuOk + ' / ' + lightOk);
+                setText('halo-session', halo.session_id || (imu && imu.session_id) || '—');
+            })
+            .catch(err => {
+                setText('halo-telemetry-source', 'Error polling camera status: ' + err.message);
+            })
+            .finally(() => {
+                statusInFlight = false;
+            });
+    }
+
+    let previewInFlight = false;
+    let previewAutoTimer = null;
+    function renderPreviewStream(key, dataUri, errMsg) {
+        const img = document.getElementById('preview-img-' + key);
+        const empty = document.getElementById('preview-empty-' + key);
+        if (dataUri) {
+            img.src = dataUri;
+            img.classList.remove('d-none');
+            empty.classList.add('d-none');
+        } else {
+            img.classList.add('d-none');
+            img.removeAttribute('src');
+            empty.textContent = errMsg || 'Unavailable';
+            empty.classList.remove('d-none');
+        }
+    }
+
+    function refreshPreview() {
+        if (document.hidden || previewInFlight) {
+            return;
+        }
+        if (isRecordingActive) {
+            setText('preview-status', 'Paused while recording is active');
+            return;
+        }
+        const btn = document.getElementById('preview-refresh-btn');
+        previewInFlight = true;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Capturing…';
+        setText('preview-status', 'Capturing snapshot…');
+        fetch(previewUrl, { credentials: 'same-origin' })
+            .then(res => res.json())
+            .then(payload => {
+                if (payload.recording_active) {
+                    setText('preview-status', payload.error || 'Paused while recording is active');
+                    return;
+                }
+                if (payload.error && !payload.images) {
+                    setText('preview-status', payload.error);
+                    return;
+                }
+                const imgs = payload.images || {};
+                const errs = payload.errors || {};
+                renderPreviewStream('left', imgs.left, errs.left);
+                renderPreviewStream('right', imgs.right, errs.right);
+                renderPreviewStream('thermal', imgs.thermal, errs.thermal);
+                if (payload.error) {
+                    setText('preview-status', payload.error);
+                } else {
+                    const ts = payload.captured_at ? new Date(payload.captured_at * 1000).toLocaleTimeString() : 'just now';
+                    setText('preview-status', 'Captured at ' + ts);
+                }
+            })
+            .catch(err => {
+                setText('preview-status', 'Preview error: ' + err.message);
+            })
+            .finally(() => {
+                previewInFlight = false;
+                btn.disabled = isRecordingActive;
+                btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Refresh Snapshot';
+            });
+    }
+
+    document.getElementById('preview-refresh-btn').addEventListener('click', refreshPreview);
+    document.getElementById('preview-auto-toggle').addEventListener('change', event => {
+        if (previewAutoTimer) {
+            clearInterval(previewAutoTimer);
+            previewAutoTimer = null;
+        }
+        if (event.target.checked) {
+            refreshPreview();
+            previewAutoTimer = setInterval(refreshPreview, 5000);
+        }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            refreshTelemetry();
+            refreshStatus();
+        }
+    });
+    refreshTelemetry();
+    refreshStatus();
+    setInterval(refreshTelemetry, 1500);
+    setInterval(refreshStatus, 8000);
+})();
+</script>
+{% endif %}
 {% endblock %}

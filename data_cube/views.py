@@ -7,6 +7,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.conf import settings
+from django.views.decorators.http import require_POST
 import redis, json, subprocess, logging, os, re, sqlite3, shutil, time
 from contextlib import closing
 from datetime import datetime, timezone
@@ -328,7 +329,7 @@ def campaign_stops(request):
 # --- ADMIN-ONLY: MEASUREMENT DASHBOARD ---
 @staff_member_required(login_url='admin_login')
 def dashboard_tab(request):
-    """Renders the live sensor telemetry grid."""
+    """Renders the SENSE-HALO live dashboard (environmental sensors and HALO)."""
     return render(request, 'data_cube/dashboard.html', {
         'hardware_available': settings.SENSE_HARDWARE_AVAILABLE,
     })
@@ -352,11 +353,64 @@ def toggle_collect_mode(request):
         r.delete('collect_mode')
     return JsonResponse({'collect_mode': active})
 
+@staff_member_required(login_url='admin_login')
+@require_POST
+def recording_start(request):
+    """Starts one SENSE-HALO recording: cameras (HALO) and sensor logging.
+
+    The cameras start first. If they fail, sensor logging is not switched on,
+    so a recording either has both parts or none. ``cameras=0`` records the
+    environmental sensors only.
+    """
+    from data_cube.halo_views import control_request
+
+    cameras = settings.HALO_ENABLED and request.POST.get('cameras', '1') == '1'
+    sensors = settings.SENSE_HARDWARE_AVAILABLE
+    if not cameras and not sensors:
+        return JsonResponse({'error': 'Neither the cameras nor the sensors can record.'}, status=409)
+    halo = None
+    if cameras:
+        code, halo = control_request('recordings/start', 'POST')
+        if code != 200:
+            return JsonResponse({'error': 'Cameras did not start: ' + str(halo.get('error', ''))[:200],
+                                 'sensors': False, 'cameras': False}, status=code)
+    if sensors:
+        r.set('collect_mode', '1')
+    return JsonResponse({'sensors': sensors, 'cameras': cameras, 'halo': halo})
+
+
+@staff_member_required(login_url='admin_login')
+@require_POST
+def recording_stop(request):
+    """Stops sensor logging and asks HALO to finalize an active capture."""
+    from data_cube.halo_views import control_request
+
+    r.delete('collect_mode')
+    result = {'sensors': False, 'cameras': None}
+    if settings.HALO_ENABLED:
+        code, halo = control_request('recordings/stop', 'POST')
+        result['halo'] = halo
+        if code != 200:
+            result['error'] = 'Sensor logging stopped; cameras: ' + str(halo.get('error', ''))[:200]
+            return JsonResponse(result, status=code)
+        result['cameras'] = False
+    return JsonResponse(result)
+
+
 # --- ADMIN-ONLY: DATA BROWSER ---
 @staff_member_required(login_url='admin_login')
 def data_browser(request):
-    """Renders the SENSE data export page."""
-    return render(request, 'data_cube/data_browser.html')
+    """Renders SENSE-HALO Data & Export: sensor and survey exports plus HALO sessions."""
+    context = {'halo_sessions': [], 'halo_online': False}
+    if settings.HALO_ENABLED:
+        from data_cube.halo_views import _collect_halo_sessions
+        sessions, halo_online = _collect_halo_sessions()
+        context = {
+            'halo_sessions': sessions,
+            'halo_online': halo_online,
+            'total_pairs': sum(s['pairs'] or 0 for s in sessions),
+        }
+    return render(request, 'data_cube/data_browser.html', context)
 
 
 def _sense_reading_tables():
@@ -616,7 +670,7 @@ def _sense_system_metrics() -> dict:
 
 @staff_member_required(login_url='admin_login')
 def sense_home(request):
-    """Renders the SENSE Controller with recording controls and saved readings."""
+    """Renders the SENSE-HALO Controller: recording, readiness and saved readings."""
     return render(request, 'data_cube/sense_home.html', {
         'hardware_available': settings.SENSE_HARDWARE_AVAILABLE,
         'tables': _sense_reading_tables(),

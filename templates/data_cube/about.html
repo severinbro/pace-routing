@@ -32,48 +32,35 @@
             How a Field Walk Works
         </div>
         <ol class="small ps-3 mb-0">
-            <li class="mb-1"><strong>Walk</strong> &mdash; The group walks along an urban route while SENSE and HALO record synchronized environmental, optical, and thermal streams.</li>
+            <li class="mb-1"><strong>Walk</strong> &mdash; The group walks along an urban route while the SENSE-HALO unit records synchronized environmental, optical, and thermal streams.</li>
             <li class="mb-1"><strong>Stop</strong> &mdash; At each designated stop, the operator unlocks the in-situ survey for participants.</li>
             <li class="mb-1"><strong>Survey</strong> &mdash; Participants rate environmental features, personal perception, and overall comfort on a 1&ndash;7 Likert scale.</li>
-            <li class="mb-0"><strong>Analyze</strong> &mdash; Sensor snapshots, live camera frames, and survey responses are combined on SENSE for urban comfort modeling.</li>
+            <li class="mb-0"><strong>Analyze</strong> &mdash; Sensor snapshots, stereo camera frames, and survey responses are combined on SENSE-HALO for urban comfort modeling.</li>
         </ol>
     </div>
 
     <div class="pace-card p-3 p-md-4 mb-3 mb-md-4">
         <div class="pace-section-title fs-6 mb-3">
             <div class="pace-icon-tile pace-icon-tile-sky"><i class="bi bi-cpu-fill"></i></div>
-            SENSE Hardware Suite
+            SENSE-HALO Hardware
         </div>
-        <p class="small text-muted">Staff use the SENSE Controller to view saved readings and surveys and request recording when sensor logging is configured. Data &amp; Export provides downloads. On the HALO Data &amp; Export page, staff can also permanently delete a finished session on HALO and SENSE.</p>
+        <p class="small text-muted">SENSE (environmental sensors) and HALO (stereo cameras) run on one Raspberry Pi 5. Under the SENSE-HALO tab, staff start one recording for sensors and cameras on the Controller, watch all sensors on the Live Dashboard, and download sensor, survey and camera data under Data &amp; Export, where a finished camera session can also be deleted permanently.</p>
         <div class="row g-3 small">
             <div class="col-md-6">
                 <div class="pace-data-row"><span class="label">Compute &amp; Storage</span><span class="value text-end">RPi 5 + NVMe SSD</span></div>
+                <div class="pace-data-row"><span class="label">Power</span><span class="value text-end">Power bank + 5 V / 5 A converter</span></div>
                 <div class="pace-data-row"><span class="label">GNSS</span><span class="value text-end">SAM-M10Q &amp; Phone</span></div>
                 <div class="pace-data-row"><span class="label">SHT45 + BME280</span><span class="value text-end">Temp &amp; humidity, pressure</span></div>
-            </div>
-            <div class="col-md-6">
                 <div class="pace-data-row"><span class="label">ENS160</span><span class="value text-end">AQI, TVOC, eCO2</span></div>
                 <div class="pace-data-row"><span class="label">PMSA003I</span><span class="value text-end">PM1, PM2.5, PM10</span></div>
                 <div class="pace-data-row"><span class="label">USB microphone</span><span class="value text-end">Noise (dB)</span></div>
             </div>
-        </div>
-    </div>
-
-    <div class="pace-card p-3 p-md-4 mb-3 mb-md-4">
-        <div class="pace-section-title fs-6 mb-3">
-            <div class="pace-icon-tile pace-icon-tile-coral"><i class="bi bi-camera-video-fill"></i></div>
-            HALO Hardware Suite
-        </div>
-        <div class="row g-3 small">
             <div class="col-md-6">
-                <div class="pace-data-row"><span class="label">Compute</span><span class="value text-end">RPi 5 (NTP &rarr; SENSE)</span></div>
                 <div class="pace-data-row"><span class="label">Stereo RGB</span><span class="value text-end">2&times; IMX477 M12 (90 mm)</span></div>
                 <div class="pace-data-row"><span class="label">Thermal (LWIR)</span><span class="value text-end">P2 Pro (256&times;192)</span></div>
-            </div>
-            <div class="col-md-6">
-                <div class="pace-data-row"><span class="label">IMU (BNO085)</span><span class="value text-end">9-DoF orientation</span></div>
+                <div class="pace-data-row"><span class="label">IMU (BNO085)</span><span class="value text-end">9-DoF motion &amp; orientation</span></div>
                 <div class="pace-data-row"><span class="label">Ambient Light</span><span class="value text-end">BH1750 (lux)</span></div>
-                <div class="pace-data-row"><span class="label">Data Exchange</span><span class="value text-end">Live JPEG previews (v2) &amp; verified session archives (v1)</span></div>
+                <div class="pace-data-row"><span class="label">Camera sessions</span><span class="value text-end">Stereo pairs, IMU, light &amp; thermal; checksum-verified handoff</span></div>
             </div>
         </div>
     </div>
@@ -85,7 +72,7 @@
         </div>
         <p class="small mb-0">
             Participant accounts stay anonymous (username and password only). Field walks run locally on the isolated
-            PACE Wi-Fi hotspot without external cloud dependencies, using encrypted TLS transfers between HALO and SENSE.
+            PACE Wi-Fi hotspot without external cloud dependencies; camera sessions are handed off over TLS and verified by checksum.
         </p>
     </div>
 
@@ -100,13 +87,8 @@
         {% endif %}
         {% if request.user.is_authenticated and request.user.is_staff %}
         <a href="{% url 'sense_home' %}" class="btn btn-pace-mint px-4">
-            <i class="bi bi-cpu"></i> SENSE
+            <i class="bi bi-cpu"></i> SENSE-HALO
         </a>
-        {% if halo_enabled %}
-        <a href="{% url 'halo_home' %}" class="btn btn-pace-outline px-4">
-            <i class="bi bi-camera-video"></i> HALO
-        </a>
-        {% endif %}
         {% endif %}
     </div>
 </div>

@@ -31,13 +31,17 @@ class PlatformNavigationTests(TestCase):
         self.assertContains(about_resp, reverse('map_tab'))
         sense_ctrl = self.client.get(reverse('sense_home'))
         self.assertEqual(sense_ctrl.status_code, 200)
-        self.assertContains(sense_ctrl, 'SENSE Controller')
+        self.assertContains(sense_ctrl, 'SENSE-HALO')
         self.assertContains(sense_ctrl, 'Recording control')
+        self.assertContains(sense_ctrl, 'id="rec-cameras"')
+        self.assertContains(sense_ctrl, 'id="halo-sessions"')
+        self.assertContains(sense_ctrl, reverse('recording_start'))
         self.assertContains(sense_ctrl, 'id="sense-readings"')
         self.assertContains(sense_ctrl, 'id="table-surveys"')
         sense_exports = self.client.get(reverse('data_browser'))
         self.assertContains(sense_exports, reverse('sense_home') + '#sense-readings')
         self.assertContains(sense_exports, 'Export Sensor Data (CSV)')
+        self.assertContains(sense_exports, reverse('halo_export_summary_csv'))
         self.assertNotContains(sense_exports, 'id="collect-switch"')
         self.assertNotContains(sense_exports, 'id="table-surveys"')
         sys_resp = self.client.get(reverse('sense_system_status'))
@@ -46,18 +50,16 @@ class PlatformNavigationTests(TestCase):
         self.assertIn('mem_percent', sys_resp.json()['system'])
         sense_resp = self.client.get(reverse('dashboard_tab'))
         self.assertContains(sense_resp, 'sensor worker')
-        self.assertContains(sense_resp, 'SENSE Controller')
+        self.assertContains(sense_resp, 'Live Dashboard')
+        self.assertContains(sense_resp, 'id="accelChart"')
+        self.assertContains(sense_resp, reverse('halo_telemetry'))
         self.assertContains(sense_resp, reverse('dashboard_tab'))
         self.assertContains(sense_resp, reverse('data_browser'))
         self.assertNotContains(sense_resp, reverse('create_user'))
         self.assertContains(sense_resp, 'title="Participant Survey"')
-        halo_resp = self.client.get(reverse('halo_home'))
-        self.assertContains(halo_resp, 'Recording control')
-        self.assertContains(halo_resp, 'HALO Controller')
-        halo_dash = self.client.get(reverse('halo_dashboard'))
-        self.assertContains(halo_dash, 'HALO Controller')
-        self.assertContains(halo_dash, 'Sensor Dashboard')
-        self.assertContains(halo_dash, 'Data &amp; Export')
+        self.assertContains(sense_resp, '<span>SENSE-HALO</span>', count=1)
+        self.assertRedirects(self.client.get(reverse('halo_home')), reverse('sense_home'))
+        self.assertRedirects(self.client.get(reverse('halo_dashboard')), reverse('dashboard_tab'))
         self.assertContains(self.client.get(reverse('campaign_hub')), reverse('create_user'))
 
     def test_sensor_snapshot_requires_staff(self):
@@ -140,6 +142,47 @@ class PlatformNavigationTests(TestCase):
         self.client.force_login(self.staff)
         self.assertNotContains(self.client.get(reverse('dashboard_tab')), 'sensor worker is not configured')
 
+    @override_settings(HALO_ENABLED=True, SENSE_HARDWARE_AVAILABLE=True)
+    def test_recording_starts_cameras_before_sensors(self):
+        self.client.force_login(self.staff)
+        start = reverse('recording_start')
+        self.assertEqual(self.client.get(start).status_code, 405)
+        with patch('data_cube.views.r') as store, \
+             patch('data_cube.halo_views.control_request', return_value=(409, {'error': 'HALO is not ready'})):
+            response = self.client.post(start, {'cameras': '1'})
+            self.assertEqual(response.status_code, 409)
+            self.assertIn('HALO is not ready', response.json()['error'])
+            store.set.assert_not_called()
+        with patch('data_cube.views.r') as store, \
+             patch('data_cube.halo_views.control_request', return_value=(200, {'status': {}})) as ctrl:
+            response = self.client.post(start, {'cameras': '1'})
+            self.assertEqual(response.json(), {'sensors': True, 'cameras': True, 'halo': {'status': {}}})
+            ctrl.assert_called_once_with('recordings/start', 'POST')
+            store.set.assert_called_once_with('collect_mode', '1')
+        with patch('data_cube.views.r') as store, \
+             patch('data_cube.halo_views.control_request') as ctrl:
+            response = self.client.post(start, {'cameras': '0'})
+            self.assertEqual(response.json()['cameras'], False)
+            ctrl.assert_not_called()
+            store.set.assert_called_once_with('collect_mode', '1')
+
+    @override_settings(HALO_ENABLED=True)
+    def test_recording_stop_ends_sensor_logging_even_if_cameras_fail(self):
+        self.client.force_login(self.staff)
+        with patch('data_cube.views.r') as store, \
+             patch('data_cube.halo_views.control_request', return_value=(503, {'error': 'offline'})):
+            response = self.client.post(reverse('recording_stop'))
+            self.assertEqual(response.status_code, 503)
+            store.delete.assert_called_once_with('collect_mode')
+            self.assertIn('Sensor logging stopped', response.json()['error'])
+
+    @override_settings(HALO_ENABLED=False, SENSE_HARDWARE_AVAILABLE=False)
+    def test_recording_start_needs_sensors_or_cameras(self):
+        self.client.force_login(self.staff)
+        with patch('data_cube.views.r') as store:
+            self.assertEqual(self.client.post(reverse('recording_start')).status_code, 409)
+            store.set.assert_not_called()
+
     def test_export_closes_once_when_wsgi_wraps_file(self):
         from data_cube.views import _stream_temp_file
 
@@ -196,7 +239,9 @@ class PlatformNavigationTests(TestCase):
             (sdir / 'pairs.csv').write_text('pair_index,left_frame\n0,frame_000000.jpg\n')
             with override_settings(SENSE_DATA_DIR=root):
                 self.client.force_login(self.staff)
-                page = self.client.get(reverse('halo_data'))
+                self.assertRedirects(self.client.get(reverse('halo_data')), reverse('data_browser'),
+                                     fetch_redirect_response=False)
+                page = self.client.get(reverse('data_browser'))
                 self.assertContains(page, sid)
                 summary = self.client.get(reverse('halo_export_summary_csv'))
                 self.assertEqual(summary.status_code, 200)
@@ -228,7 +273,7 @@ class PlatformNavigationTests(TestCase):
     def test_halo_actions_require_post_and_csrf(self):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.staff)
-        client.get(reverse('halo_home'))
+        client.get(reverse('sense_home'))
         self.assertEqual(client.get(reverse('halo_start')).status_code, 405)
         with patch('data_cube.halo_views.control_request', return_value=(409, {'error': 'HALO is not ready'})):
             self.assertEqual(client.post(reverse('halo_start')).status_code, 403)

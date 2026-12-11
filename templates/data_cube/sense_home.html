@@ -1,20 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="container-fluid px-2 px-md-4 py-3">
-  <div class="text-center mb-4">
-    <div class="pace-icon-tile pace-icon-tile-mint mx-auto mb-3"><i class="bi bi-cpu"></i></div>
-    <h1>SENSE</h1>
-    <p class="text-muted">Control environmental recording, check host resources, and view saved readings.</p>
-    <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
-      <a href="{% url 'sense_home' %}" class="btn btn-pace-primary" aria-current="page"><i class="bi bi-sliders"></i> SENSE Controller</a>
-      <a href="{% url 'dashboard_tab' %}" class="btn btn-pace-outline"><i class="bi bi-clipboard-data"></i> Sensor Dashboard</a>
-      <a href="{% url 'data_browser' %}" class="btn btn-pace-outline"><i class="bi bi-database"></i> Data &amp; Export</a>
-    </div>
-  </div>
+  {% include "data_cube/_sense_halo_header.html" with page="controller" subtitle="Record with the environmental sensors and the stereo cameras together, check the unit, and view saved readings." %}
 
   {% if not hardware_available %}
   <div class="alert alert-warning pace-card p-3 mb-3" role="status">
-    SENSE sensor recording is unavailable on this Pi. Saved readings, surveys, and exports are still available.
+    Sensor recording is unavailable on this Pi. Saved readings, surveys, and exports are still available.
   </div>
   {% endif %}
 
@@ -22,52 +13,110 @@
     <div class="col-6 col-xl-3">
       <div class="pace-card p-3 h-100">
         <small class="text-muted text-uppercase fw-bold">Recording</small>
-        <div id="sense-collect-state" class="fs-3 fw-bold">Checking…</div>
-        <small id="sense-collect-detail" class="text-muted">Sensor persistence</small>
+        <div id="rec-state" class="fs-3 fw-bold">Checking…</div>
+        <small id="rec-detail" class="text-muted">Sensors and cameras</small>
       </div>
     </div>
     <div class="col-6 col-xl-3">
       <div class="pace-card p-3 h-100">
         <small class="text-muted text-uppercase fw-bold">CPU</small>
-        <div id="sense-cpu" class="fs-3 fw-bold">—</div>
-        <div class="progress mt-1 mb-1" style="height: 8px;"><div id="sense-cpu-bar" class="progress-bar" style="width: 0%; background: var(--pace-mint);"></div></div>
-        <small id="sense-cpu-detail" class="text-muted">Load &amp; temperature</small>
+        <div id="sys-cpu" class="fs-3 fw-bold">—</div>
+        <div class="progress mt-1 mb-1" style="height: 8px;"><div id="sys-cpu-bar" class="progress-bar" style="width: 0%; background: var(--pace-mint);"></div></div>
+        <small id="sys-cpu-detail" class="text-muted">Load &amp; temperature</small>
       </div>
     </div>
     <div class="col-6 col-xl-3">
       <div class="pace-card p-3 h-100">
         <small class="text-muted text-uppercase fw-bold">RAM</small>
-        <div id="sense-ram" class="fs-3 fw-bold">—</div>
-        <div class="progress mt-1 mb-1" style="height: 8px;"><div id="sense-ram-bar" class="progress-bar" style="width: 0%; background: var(--pace-sky);"></div></div>
-        <small id="sense-ram-detail" class="text-muted">Memory usage</small>
+        <div id="sys-ram" class="fs-3 fw-bold">—</div>
+        <div class="progress mt-1 mb-1" style="height: 8px;"><div id="sys-ram-bar" class="progress-bar" style="width: 0%; background: var(--pace-sky);"></div></div>
+        <small id="sys-ram-detail" class="text-muted">Memory usage</small>
       </div>
     </div>
     <div class="col-6 col-xl-3">
       <div class="pace-card p-3 h-100">
-        <small class="text-muted text-uppercase fw-bold">SENSE Storage</small>
-        <div id="sense-disk" class="fs-3 fw-bold">—</div>
-        <div class="progress mt-1 mb-1" style="height: 8px;"><div id="sense-disk-bar" class="progress-bar" style="width: 0%; background: var(--pace-sun);"></div></div>
-        <small id="sense-disk-detail" class="text-muted">Free / total SSD</small>
+        <small class="text-muted text-uppercase fw-bold">Storage</small>
+        <div id="sys-disk" class="fs-3 fw-bold">—</div>
+        <div class="progress mt-1 mb-1" style="height: 8px;"><div id="sys-disk-bar" class="progress-bar" style="width: 0%; background: var(--pace-sun);"></div></div>
+        <small id="sys-disk-detail" class="text-muted">Free / total SSD</small>
       </div>
     </div>
   </div>
 
   <div class="pace-card p-4 mb-3">
     <h2 class="pace-section-title"><span class="pace-icon-tile pace-icon-tile-mint"><i class="bi bi-record-circle"></i></span> Recording control</h2>
-    <p class="text-muted">Request sensor recording when the SENSE sensor worker and database writer are running. Shutting down SENSE disconnects PACE Wi-Fi and the web interface.</p>
-    <div id="sense-checks" class="row g-2 mb-3"></div>
-    <div class="d-flex gap-2 flex-wrap">
-      <button type="button" id="sense-start" class="btn btn-pace-mint" disabled><i class="bi bi-play-fill"></i> Start recording</button>
-      <button type="button" id="sense-stop" class="btn btn-pace-primary" disabled><i class="bi bi-stop-fill"></i> Stop recording</button>
-      <button type="button" id="sense-poweroff" class="btn btn-outline-danger ms-auto"><i class="bi bi-power"></i> Power off SENSE</button>
+    <p class="text-muted">
+      {% if halo_enabled %}
+      One recording starts the stereo cameras and the environmental sensor logging together; camera sessions last up to 30 minutes.
+      The cameras need the IMU, the light sensor, clock synchronization and 5 GiB free; thermal is optional.
+      Without cameras, only the environmental sensors are logged.
+      {% else %}
+      Start sensor logging when the sensor worker and database writer are running.
+      {% endif %}
+      Shutting down disconnects PACE Wi-Fi and the web interface.
+    </p>
+    <div id="checks" class="row g-2 mb-3"></div>
+    {% if halo_enabled %}
+    <div class="border rounded p-3 mb-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <strong class="small text-uppercase"><i class="bi bi-sliders2 text-primary me-1"></i>Camera mode</strong>
+          <span id="halo-mode-badge" class="badge bg-primary ms-2">Standard</span>
+          <small id="halo-mode-desc" class="d-block text-muted mt-1">Extracts stereo frame pairs and hands finished sessions to SENSE; raw videos are removed once the copy is verified.</small>
+        </div>
+        <div class="btn-group" role="group" aria-label="Camera mode">
+          <button type="button" id="halo-mode-standard" class="btn btn-sm btn-pace-primary" disabled><i class="bi bi-arrow-left-right"></i> Standard</button>
+          <button type="button" id="halo-mode-sfm" class="btn btn-sm btn-pace-outline" disabled><i class="bi bi-box"></i> 3D / SfM (keep raw videos)</button>
+        </div>
+      </div>
     </div>
-    <div id="sense-message" class="mt-3 fw-bold" role="status"></div>
+    {% endif %}
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      <button type="button" id="rec-start" class="btn btn-pace-mint" disabled><i class="bi bi-play-fill"></i> Start recording</button>
+      <button type="button" id="rec-stop" class="btn btn-pace-primary" disabled><i class="bi bi-stop-fill"></i> Stop and finalize</button>
+      {% if halo_enabled %}
+      <div class="form-check form-switch mb-0 ms-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="rec-cameras" checked>
+        <label class="form-check-label small" for="rec-cameras">Include cameras</label>
+      </div>
+      {% endif %}
+      <button type="button" id="poweroff" class="btn btn-outline-danger ms-auto"><i class="bi bi-power"></i> Power off SENSE-HALO</button>
+    </div>
+    {% if halo_enabled %}
+    <div class="border rounded p-3 mt-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-arrow-left-right text-primary"></i>
+          <strong class="small text-uppercase">Session handoff</strong>
+          <span id="transfer-state" class="badge bg-secondary">Idle</span>
+        </div>
+        <div id="transfer-rate" class="fw-bold font-monospace">0.00 MiB/s</div>
+      </div>
+      <div class="progress mt-2 mb-1" style="height: 8px;">
+        <div id="transfer-bar" class="progress-bar" style="width: 0%; background: var(--pace-mint);"></div>
+      </div>
+      <small id="transfer-detail" class="text-muted">Waiting for a finished session</small>
+    </div>
+    {% endif %}
+    <div id="rec-message" class="mt-3 fw-bold" role="status"></div>
   </div>
+
+  {% if halo_enabled %}
+  <div class="pace-card p-4 mb-3">
+    <h2 class="pace-section-title"><span class="pace-icon-tile pace-icon-tile-coral"><i class="bi bi-camera-video"></i></span> Camera sessions and synchronization</h2>
+    <div class="table-responsive">
+      <table class="table table-striped align-middle">
+        <thead><tr><th>Session</th><th>Stage</th><th>Pairs</th><th>Stereo skew</th><th>IMU gaps</th><th>Light</th><th>Thermal</th><th>Raw images kept</th></tr></thead>
+        <tbody id="halo-sessions"></tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
   <section class="pace-card p-4" id="sense-readings" aria-labelledby="sense-readings-title">
     <h2 class="pace-section-title" id="sense-readings-title">
       <span class="pace-icon-tile pace-icon-tile-sun"><i class="bi bi-list-check"></i></span> Sensor readings and surveys
     </h2>
-    <!-- Tabs -->
     <div class="pace-tabs">
         {% for table in tables %}
         <button type="button" class="pace-tab {% if forloop.first %}active{% endif %}"
@@ -78,8 +127,6 @@
         </button>
         {% endfor %}
     </div>
-
-    <!-- Tables -->
     {% for table in tables %}
     <div id="table-{{ table.key }}" {% if not forloop.first %}hidden{% endif %}>
         <div class="pace-table-wrap">
@@ -116,14 +163,21 @@
 
 <script>
 (function () {
+  const haloEnabled = {{ halo_enabled|yesno:"true,false" }};
   const urls = {
     system: '{% url "sense_system_status" %}',
-    toggle: '{% url "toggle_collect_mode" %}',
-    poweroff: '{% url "campaign_poweroff" %}'
+    start: '{% url "recording_start" %}',
+    stop: '{% url "recording_stop" %}',
+    poweroff: '{% url "campaign_poweroff" %}',
+    haloStatus: '{% url "halo_status" %}',
+    haloSessions: '{% url "halo_sessions" %}',
+    haloMode: '{% url "halo_set_mode" %}'
   };
   const csrf = document.getElementById('csrf-token').value;
   const el = id => document.getElementById(id);
   const gib = b => b == null ? '—' : (b / 1073741824).toFixed(1) + ' GiB';
+  const mib = n => n == null ? '—' : (n / 1048576).toFixed(1) + ' MiB';
+  const rate = n => n == null ? '—' : (n / 1048576).toFixed(2) + ' MiB/s';
   let busy = false;
 
   const tableButtons = document.querySelectorAll('[data-sense-table]');
@@ -138,221 +192,344 @@
     });
   }
 
-  async function refresh() {
-    if (busy) return;
-    try {
-      const res = await fetch(urls.system, { credentials: 'same-origin' });
-      const data = await res.json();
-      if (!res.ok) throw Error(data.error || 'Request failed');
-      if (busy) return;
-      const collecting = data.collect_mode === true;
-      const statusKnown = data.collect_mode !== null;
-      const available = data.recording_available;
-      const sys = data.system || {};
+  async function getJson(url) {
+    const res = await fetch(url, { credentials: 'same-origin' });
+    const value = await res.json();
+    if (!res.ok) throw Error(value.error || 'Request failed');
+    return value;
+  }
 
-      const state = el('sense-collect-state');
-      const detail = el('sense-collect-detail');
-      state.className = 'fs-3 fw-bold';
-      if (!available) {
-        state.textContent = 'Unavailable';
-        detail.textContent = collecting ? 'A recording request is still set.' : 'Sensor recording is not configured.';
-      } else if (!statusKnown) {
-        state.textContent = 'Status unavailable';
-        detail.textContent = 'Could not read the recording setting.';
-      } else {
-        state.textContent = collecting ? 'Recording requested' : 'Idle';
-        detail.textContent = collecting ? 'Check saved readings to confirm logging.' : 'Live preview only';
-      }
-      el('sense-start').disabled = !available || !statusKnown || collecting;
-      el('sense-stop').disabled = !collecting;
+  function setMessage(tone, text) {
+    const msg = el('rec-message');
+    msg.className = 'mt-3 fw-bold text-' + tone;
+    msg.textContent = text;
+  }
 
-      const cpuPct = sys.cpu_percent;
-      el('sense-cpu').textContent = cpuPct != null ? cpuPct.toFixed(0) + ' %' : '—';
-      el('sense-cpu-bar').style.width = (cpuPct != null ? Math.min(100, cpuPct) : 0) + '%';
-      const loadStr = sys.load_1m != null ? ('Load ' + sys.load_1m.toFixed(2)) : '';
-      const tempStr = sys.cpu_temp_c != null ? (sys.cpu_temp_c.toFixed(1) + ' °C') : '';
-      el('sense-cpu-detail').textContent = [loadStr, tempStr].filter(Boolean).join(' · ') || 'CPU usage';
+  function renderSystem(sys) {
+    const cpuPct = sys.cpu_percent;
+    el('sys-cpu').textContent = cpuPct != null ? cpuPct.toFixed(0) + ' %' : '—';
+    el('sys-cpu-bar').style.width = (cpuPct != null ? Math.min(100, cpuPct) : 0) + '%';
+    const loadStr = sys.load_1m != null ? ('Load ' + sys.load_1m.toFixed(2)) : '';
+    const tempStr = sys.cpu_temp_c != null ? (sys.cpu_temp_c.toFixed(1) + ' °C') : '';
+    el('sys-cpu-detail').textContent = [loadStr, tempStr].filter(Boolean).join(' · ') || 'CPU usage';
 
-      const memPct = sys.mem_percent;
-      el('sense-ram').textContent = memPct != null ? memPct.toFixed(0) + ' %' : '—';
-      el('sense-ram-bar').style.width = (memPct != null ? Math.min(100, memPct) : 0) + '%';
-      el('sense-ram-detail').textContent = (sys.mem_used_bytes != null && sys.mem_total_bytes != null)
-        ? (gib(sys.mem_used_bytes) + ' / ' + gib(sys.mem_total_bytes))
-        : 'Memory usage';
+    const memPct = sys.mem_percent;
+    el('sys-ram').textContent = memPct != null ? memPct.toFixed(0) + ' %' : '—';
+    el('sys-ram-bar').style.width = (memPct != null ? Math.min(100, memPct) : 0) + '%';
+    el('sys-ram-detail').textContent = (sys.mem_used_bytes != null && sys.mem_total_bytes != null)
+      ? (gib(sys.mem_used_bytes) + ' / ' + gib(sys.mem_total_bytes)) : 'Memory usage';
 
-      const diskPct = sys.disk_percent;
-      el('sense-disk').textContent = gib(sys.disk_free_bytes) + ' free';
-      el('sense-disk-bar').style.width = (diskPct != null ? Math.min(100, diskPct) : 0) + '%';
-      el('sense-disk-detail').textContent = (sys.disk_used_bytes != null && sys.disk_total_bytes != null)
-        ? (gib(sys.disk_used_bytes) + ' / ' + gib(sys.disk_total_bytes) + ' (' + diskPct.toFixed(0) + '%)')
-        : 'Storage usage';
+    const diskPct = sys.disk_percent;
+    el('sys-disk').textContent = gib(sys.disk_free_bytes) + ' free';
+    el('sys-disk-bar').style.width = (diskPct != null ? Math.min(100, diskPct) : 0) + '%';
+    el('sys-disk-detail').textContent = (sys.disk_used_bytes != null && sys.disk_total_bytes != null && diskPct != null)
+      ? (gib(sys.disk_used_bytes) + ' / ' + gib(sys.disk_total_bytes) + ' (' + diskPct.toFixed(0) + '%)') : 'Storage usage';
+  }
 
-      const ts = data.time_sync || {};
-      const pwr = data.power || {};
-      const campaign = data.campaign || {};
+  function senseChecks(data, available, statusKnown, collecting) {
+    const sys = data.system || {};
+    const ts = data.time_sync || {};
+    const pwr = data.power || {};
+    const campaign = data.campaign || {};
 
-      let ntpTone = 'secondary', ntpBadge = 'Unavailable', ntpDetail = 'NTP status unavailable';
-      if (ts.synchronized === true) {
-        ntpTone = 'success';
-        ntpBadge = ts.delay_ms != null ? (Number(ts.delay_ms).toFixed(2) + ' ms') : 'Synced';
-        const parts = [];
-        if (ts.offset_ms != null) parts.push('Offset: ' + (ts.offset_ms >= 0 ? '+' : '') + Number(ts.offset_ms).toFixed(2) + ' ms');
-        if (ts.server) parts.push(ts.server + (ts.stratum != null ? ' (S' + ts.stratum + ')' : ''));
-        ntpDetail = parts.join(' · ') || 'Synchronized to UTC';
-      } else if (ts.synchronized === false) {
-        ntpTone = 'warning';
-        ntpBadge = 'Unsynced';
-        ntpDetail = ts.server ? ('Waiting for NTP (' + ts.server + ')') : 'Offline / no upstream UTC NTP';
-      }
+    let ntp = { tone: 'secondary', badge: 'Unavailable', detail: 'NTP status unavailable' };
+    if (ts.synchronized === true) {
+      const parts = [];
+      if (ts.offset_ms != null) parts.push('Offset: ' + (ts.offset_ms >= 0 ? '+' : '') + Number(ts.offset_ms).toFixed(2) + ' ms');
+      if (ts.server) parts.push(ts.server + (ts.stratum != null ? ' (S' + ts.stratum + ')' : ''));
+      ntp = { tone: 'success', badge: ts.delay_ms != null ? (Number(ts.delay_ms).toFixed(2) + ' ms') : 'Synced', detail: parts.join(' · ') || 'Synchronized to UTC' };
+    } else if (ts.synchronized === false) {
+      ntp = { tone: 'warning', badge: 'Unsynced', detail: ts.server ? ('Waiting for NTP (' + ts.server + ')') : 'Offline / no upstream UTC NTP' };
+    }
 
-      let pwrTone = 'secondary', pwrBadge = 'Unavailable', pwrDetail = pwr.detail || 'PMIC status unavailable';
-      if (pwr.ok === true) {
-        pwrTone = 'success';
-        pwrBadge = pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'OK';
-        pwrDetail = pwr.throttled ? ('PMIC throttled=' + pwr.throttled) : (pwr.detail || '5V input OK');
-      } else if (pwr.ok === false) {
-        pwrTone = 'danger';
-        pwrBadge = pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'Warning';
-        pwrDetail = pwr.detail || 'Undervoltage detected';
-      }
+    let power = { tone: 'secondary', badge: 'Unavailable', detail: pwr.detail || 'PMIC status unavailable' };
+    if (pwr.ok === true) {
+      power = { tone: 'success', badge: pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'OK', detail: pwr.throttled ? ('PMIC throttled=' + pwr.throttled) : (pwr.detail || '5V input OK') };
+    } else if (pwr.ok === false) {
+      power = { tone: 'danger', badge: pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'Warning', detail: pwr.detail || 'Undervoltage detected' };
+    }
 
-      const diskOk = sys.disk_free_bytes != null ? (sys.disk_free_bytes >= 5 * 1073741824) : null;
-      const checks = [
-        {
-          icon: 'bi-cpu',
-          label: 'Sensor worker',
-          tone: available && statusKnown ? 'success' : 'danger',
-          badge: !available ? 'Unavailable' : (!statusKnown ? 'Error' : (collecting ? 'Recording' : 'Ready')),
-          detail: !available ? 'Hardware recording disabled' : (collecting ? 'DB persistence requested' : 'Worker ready · live preview'),
-        },
-        {
-          icon: 'bi-clock-history',
-          label: 'Time sync (UTC)',
-          tone: ntpTone,
-          badge: ntpBadge,
-          detail: ntpDetail,
-        },
-        {
-          icon: 'bi-lightning-charge',
-          label: 'Power (5V)',
-          tone: pwrTone,
-          badge: pwrBadge,
-          detail: pwrDetail,
-        },
-        {
-          icon: 'bi-hdd',
-          label: 'Storage',
-          tone: diskOk === true ? 'success' : (diskOk === false ? 'danger' : 'secondary'),
-          badge: sys.disk_free_bytes != null ? (gib(sys.disk_free_bytes) + ' free') : '—',
-          detail: (sys.disk_used_bytes != null && sys.disk_total_bytes != null)
-            ? (gib(sys.disk_used_bytes) + ' / ' + gib(sys.disk_total_bytes) + ' (' + diskPct.toFixed(0) + '%)')
-            : 'Storage usage unavailable',
-        },
-        {
-          icon: 'bi-map',
-          label: 'Offline map',
-          tone: data.mbtiles_available ? 'success' : 'warning',
-          badge: data.mbtiles_available ? 'Ready' : 'Missing',
-          detail: data.mbtiles_available ? 'MBTiles basemap loaded' : 'No offline MBTiles found',
-        },
-        {
-          icon: 'bi-flag',
-          label: 'Campaign',
-          tone: campaign.active ? 'primary' : 'secondary',
-          badge: campaign.active ? ('Stop ' + (campaign.current_stop || 0) + '/' + (campaign.total_stops || 0)) : 'Idle',
-          detail: campaign.active
-            ? ((campaign.submitted_stops || []).length + ' stop(s) submitted')
-            : 'No active route campaign',
-        },
-      ];
+    const diskOk = sys.disk_free_bytes != null ? (sys.disk_free_bytes >= 5 * 1073741824) : null;
+    return [
+      { icon: 'bi-thermometer-half', label: 'Environmental sensors',
+        tone: available && statusKnown ? 'success' : 'danger',
+        badge: !available ? 'Unavailable' : (!statusKnown ? 'Error' : (collecting ? 'Logging' : 'Ready')),
+        detail: !available ? 'Sensor recording disabled' : (collecting ? 'Readings are saved' : 'Live preview only') },
+      { icon: 'bi-clock-history', label: 'Time sync (UTC)', ...ntp },
+      { icon: 'bi-lightning-charge', label: 'Power (5V)', ...power },
+      { icon: 'bi-hdd', label: 'Storage',
+        tone: diskOk === true ? 'success' : (diskOk === false ? 'danger' : 'secondary'),
+        badge: sys.disk_free_bytes != null ? (gib(sys.disk_free_bytes) + ' free') : '—',
+        detail: diskOk === false ? 'Cameras need 5 GiB free' : 'Cameras stop at 4 GiB free' },
+      { icon: 'bi-map', label: 'Offline map',
+        tone: data.mbtiles_available ? 'success' : 'warning',
+        badge: data.mbtiles_available ? 'Ready' : 'Missing',
+        detail: data.mbtiles_available ? 'MBTiles basemap loaded' : 'No offline MBTiles found' },
+      { icon: 'bi-flag', label: 'Campaign',
+        tone: campaign.active ? 'primary' : 'secondary',
+        badge: campaign.active ? ('Stop ' + (campaign.current_stop || 0) + '/' + (campaign.total_stops || 0)) : 'Idle',
+        detail: campaign.active ? ((campaign.submitted_stops || []).length + ' stop(s) submitted') : 'No active route campaign' },
+    ];
+  }
 
-      const toneText = { success: 'text-success', danger: 'text-danger', warning: 'text-warning', primary: 'text-primary', secondary: 'text-secondary' };
-      const toneBadge = { success: 'bg-success', danger: 'bg-danger', warning: 'bg-warning text-dark', primary: 'bg-primary', secondary: 'bg-secondary' };
-      el('sense-checks').replaceChildren(...checks.map(item => {
-        const col = document.createElement('div');
-        col.className = 'col-sm-6 col-lg-4';
-        const card = document.createElement('div');
-        card.className = 'border rounded p-2 h-100';
-        const head = document.createElement('div');
-        head.className = 'd-flex justify-content-between align-items-center gap-2';
-        const left = document.createElement('strong');
-        left.className = 'd-inline-flex align-items-center gap-1 small ' + (toneText[item.tone] || 'text-secondary');
-        const icon = document.createElement('i');
-        icon.className = 'bi ' + item.icon;
-        const text = document.createElement('span');
-        text.textContent = item.label;
-        left.append(icon, text);
-        const badge = document.createElement('span');
-        badge.className = 'badge ' + (toneBadge[item.tone] || 'bg-secondary');
-        badge.textContent = item.badge;
-        head.append(left, badge);
-        const det = document.createElement('small');
-        det.className = 'd-block text-muted mt-1';
-        det.textContent = item.detail;
-        card.append(head, det);
-        col.append(card);
-        return col;
-      }));
-    } catch (err) {
-      el('sense-start').disabled = true;
-      el('sense-stop').disabled = true;
-      el('sense-collect-state').textContent = 'Error';
-      el('sense-collect-state').className = 'fs-3 fw-bold text-danger';
-      el('sense-collect-detail').textContent = err.message;
+  function haloChecks(halo, error) {
+    if (!halo) {
+      return [{ icon: 'bi-camera-video', label: 'Cameras', tone: 'danger', badge: 'Offline', detail: error || 'Camera control unavailable' }];
+    }
+    const meta = {
+      stereo_cameras: { icon: 'bi-camera-video', label: 'Stereo cameras' },
+      imu: { icon: 'bi-activity', label: 'IMU (BNO085)' },
+      light: { icon: 'bi-brightness-high', label: 'Light (BH1750)' },
+      thermal: { icon: 'bi-thermometer-sun', label: 'Thermal camera' },
+    };
+    const checks = (halo.readiness || {}).checks || {};
+    return Object.keys(meta).filter(name => checks[name]).map(name => {
+      const check = checks[name];
+      const optional = !check.ok && check.required === false;
+      return { ...meta[name], tone: check.ok ? 'success' : (optional ? 'warning' : 'danger'),
+               badge: check.ok ? 'OK' : (optional ? 'Optional' : 'Check'), detail: check.detail };
+    });
+  }
+
+  function renderChecks(items) {
+    const toneText = { success: 'text-success', danger: 'text-danger', warning: 'text-warning', primary: 'text-primary', secondary: 'text-secondary' };
+    const toneBadge = { success: 'bg-success', danger: 'bg-danger', warning: 'bg-warning text-dark', primary: 'bg-primary', secondary: 'bg-secondary' };
+    el('checks').replaceChildren(...items.map(item => {
+      const col = document.createElement('div');
+      col.className = 'col-sm-6 col-lg-4';
+      const card = document.createElement('div');
+      card.className = 'border rounded p-2 h-100';
+      const head = document.createElement('div');
+      head.className = 'd-flex justify-content-between align-items-center gap-2';
+      const left = document.createElement('strong');
+      left.className = 'd-inline-flex align-items-center gap-1 small ' + (toneText[item.tone] || 'text-secondary');
+      const icon = document.createElement('i');
+      icon.className = 'bi ' + item.icon;
+      const text = document.createElement('span');
+      text.textContent = item.label;
+      left.append(icon, text);
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + (toneBadge[item.tone] || 'bg-secondary');
+      badge.textContent = item.badge;
+      head.append(left, badge);
+      const det = document.createElement('small');
+      det.className = 'd-block text-muted mt-1';
+      det.textContent = item.detail;
+      card.append(head, det);
+      col.append(card);
+      return col;
+    }));
+  }
+
+  function renderMode(halo) {
+    const mode = halo && halo.mode === 'sfm_local' ? 'sfm_local' : 'standard';
+    const disabled = !halo || !halo.online || halo.recording_active;
+    el('halo-mode-standard').disabled = disabled;
+    el('halo-mode-sfm').disabled = disabled;
+    el('halo-mode-standard').className = 'btn btn-sm ' + (mode === 'standard' ? 'btn-pace-primary' : 'btn-pace-outline');
+    el('halo-mode-sfm').className = 'btn btn-sm ' + (mode === 'sfm_local' ? 'btn-pace-primary' : 'btn-pace-outline');
+    el('halo-mode-badge').textContent = mode === 'sfm_local' ? '3D / SfM' : 'Standard';
+    el('halo-mode-badge').className = 'badge ms-2 ' + (mode === 'sfm_local' ? 'bg-success' : 'bg-primary');
+    el('halo-mode-desc').textContent = mode === 'sfm_local'
+      ? 'Keeps all raw stereo videos, frames, IMU, light and thermal data in the camera store (no handoff or cleanup).'
+      : 'Extracts stereo frame pairs and hands finished sessions to SENSE; raw videos are removed once the copy is verified.';
+  }
+
+  function renderTransfer(result, sessions) {
+    const transfers = result.transfers || [];
+    const live = transfers.find(item => ['receiving', 'verifying'].includes(item.state));
+    const latest = transfers[0] || null;
+    const queued = sessions.find(item => item.stage === 'uploading');
+    const show = (state, badgeClass, rateText, pct, color, detail) => {
+      el('transfer-state').textContent = state;
+      el('transfer-state').className = 'badge ' + badgeClass;
+      el('transfer-rate').textContent = rateText;
+      el('transfer-bar').style.width = pct + '%';
+      el('transfer-bar').style.background = color;
+      el('transfer-detail').textContent = detail;
+    };
+    if (live) {
+      const bps = live.bytes_per_second > 0 ? live.bytes_per_second : (live.average_bytes_per_second || 0);
+      const pct = live.state === 'verifying' ? 100 : (live.bytes_expected ? Math.min(100, 100 * live.bytes_received / live.bytes_expected) : 0);
+      show(live.state === 'verifying' ? 'Verifying' : 'Copying', live.state === 'verifying' ? 'bg-info text-dark' : 'bg-primary',
+           rate(bps), pct, 'var(--pace-mint)',
+           live.session_id + ' · ' + mib(live.bytes_received) + ' / ' + mib(live.bytes_expected) + ' (' + pct.toFixed(0) + '%)');
+    } else if (queued) {
+      show('Queued', 'bg-warning text-dark', '0.00 MiB/s', 0, 'var(--pace-sun)', queued.id + ' · Waiting for the uploader');
+    } else if (latest && latest.state === 'committed') {
+      show('Done', 'bg-success', 'Last: ' + rate(latest.average_bytes_per_second), 100, 'var(--pace-mint)',
+           latest.session_id + ' · ' + mib(latest.bytes_received) + ' verified');
+    } else if (latest && latest.state === 'failed') {
+      show('Failed', 'bg-danger', '0.00 MiB/s', 0, 'var(--pace-coral)', latest.session_id + ' · ' + (latest.error || 'Handoff failed'));
+    } else {
+      show('Idle', 'bg-secondary', '0.00 MiB/s', 0, 'var(--pace-mint)', 'Waiting for a finished session');
     }
   }
 
-  async function setCollect(active) {
+  function renderSessions(sessions) {
+    el('halo-sessions').replaceChildren(...sessions.map(item => {
+      const row = document.createElement('tr');
+      const q = item.sync || {};
+      const values = [item.id, item.stage, q.pairs ?? '—', q.pairs_exceeding_stereo_skew_limit ?? '—',
+        q.pairs_without_close_imu_bracket ?? '—', q.pairs_with_light ?? '—',
+        q.pairs != null && q.pairs_without_thermal != null ? q.pairs - q.pairs_without_thermal : '—',
+        item.images_on_halo === true ? 'Yes' : item.images_on_halo === false ? 'No' : '—'];
+      values.forEach((value, index) => {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        if (index === 0) cell.className = 'font-monospace small';
+        row.append(cell);
+      });
+      return row;
+    }));
+  }
+
+  function renderRecording(available, statusKnown, collecting, halo) {
+    const camerasActive = Boolean(halo && halo.recording_active);
+    const stage = halo ? (halo.stage || 'idle') : 'offline';
+    const state = el('rec-state');
+    const detail = el('rec-detail');
+    state.className = 'fs-3 fw-bold';
+    if (collecting || camerasActive) {
+      state.textContent = camerasActive && stage !== 'recording' ? stage.replaceAll('_', ' ') : 'Recording';
+      state.className = 'fs-3 fw-bold text-danger';
+      const parts = [collecting ? 'Sensors' : null, camerasActive ? 'cameras' : null].filter(Boolean);
+      detail.textContent = (parts.length === 2 ? 'Sensors + cameras' : (collecting ? 'Sensors only' : 'Cameras only'))
+        + (halo && halo.session_id ? ' · ' + halo.session_id : '');
+    } else if (!available && !halo) {
+      state.textContent = 'Unavailable';
+      detail.textContent = 'Neither sensors nor cameras can record';
+    } else if (!statusKnown) {
+      state.textContent = 'Status unavailable';
+      detail.textContent = 'Could not read the recording setting';
+    } else {
+      state.textContent = 'Idle';
+      detail.textContent = halo && halo.session_id ? 'Last session: ' + halo.session_id : 'Live preview only';
+    }
+
+    const includeCameras = haloEnabled && el('rec-cameras').checked;
+    const camerasReady = Boolean(halo && halo.online && (halo.readiness || {}).ready);
+    const canStart = includeCameras ? camerasReady : (available && statusKnown);
+    el('rec-start').disabled = collecting || camerasActive || !canStart;
+    el('rec-stop').disabled = !(collecting || camerasActive);
+  }
+
+  let last = { available: false, statusKnown: false, collecting: false, halo: null };
+
+  async function refresh() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const requests = [getJson(urls.system)];
+      if (haloEnabled) requests.push(getJson(urls.haloStatus), getJson(urls.haloSessions));
+      const [system, haloResult, haloList] = await Promise.allSettled(requests);
+      if (system.status !== 'fulfilled') throw system.reason;
+      const data = system.value;
+      const available = data.recording_available;
+      const statusKnown = data.collect_mode !== null;
+      const collecting = data.collect_mode === true;
+      renderSystem(data.system || {});
+
+      let halo = null, haloError = null, sessions = [];
+      if (haloEnabled) {
+        if (haloResult.status === 'fulfilled') {
+          halo = haloResult.value.halo || null;
+          if (halo && !halo.online) { haloError = halo.error; }
+          renderTransfer(haloResult.value, haloList.status === 'fulfilled' ? (haloList.value.sessions || []) : []);
+        } else {
+          haloError = haloResult.reason.message;
+        }
+        if (haloList.status === 'fulfilled') sessions = haloList.value.sessions || [];
+        renderMode(halo);
+        renderSessions(sessions);
+      }
+      last = { available, statusKnown, collecting, halo };
+      renderChecks([...senseChecks(data, available, statusKnown, collecting), ...(haloEnabled ? haloChecks(halo && halo.online ? halo : null, haloError) : [])]);
+      renderRecording(available, statusKnown, collecting, halo && halo.online ? halo : null);
+    } catch (err) {
+      el('rec-start').disabled = true;
+      el('rec-stop').disabled = true;
+      el('rec-state').textContent = 'Error';
+      el('rec-state').className = 'fs-3 fw-bold text-danger';
+      el('rec-detail').textContent = err.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function post(url, body, headers) {
+    const res = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: Object.assign({ 'X-CSRFToken': csrf }, headers || {}),
+      body: body
+    });
+    const value = await res.json().catch(() => ({}));
+    if (!res.ok) throw Error(value.error || 'Request failed (' + res.status + ')');
+    return value;
+  }
+
+  async function control(name) {
     if (busy) return;
     busy = true;
-    el('sense-start').disabled = true;
-    el('sense-stop').disabled = true;
-    const msg = el('sense-message');
-    msg.className = 'mt-3 fw-bold text-muted';
-    msg.textContent = active ? 'Starting SENSE sensor recording…' : 'Stopping SENSE sensor recording…';
+    el('rec-start').disabled = true;
+    el('rec-stop').disabled = true;
+    const includeCameras = haloEnabled && el('rec-cameras').checked;
+    setMessage('muted', name === 'start' ? 'Starting the recording…' : 'Stopping and finalizing…');
     try {
-      const res = await fetch(urls.toggle, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'X-CSRFToken': csrf,
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: 'active=' + (active ? '1' : '0')
-      });
-      const data = await res.json();
-      if (!res.ok) throw Error(data.error || 'Request failed');
-      msg.className = 'mt-3 fw-bold text-success';
-      msg.textContent = data.collect_mode ? 'SENSE sensor recording requested.' : 'SENSE sensor recording request cleared.';
+      if (name === 'start') {
+        const result = await post(urls.start, 'cameras=' + (includeCameras ? '1' : '0'),
+                                  { 'Content-Type': 'application/x-www-form-urlencoded' });
+        const parts = [result.sensors ? 'sensors' : null, result.cameras ? 'cameras' : null].filter(Boolean);
+        setMessage('success', 'Recording started (' + parts.join(' + ') + ').');
+      } else {
+        await post(urls.stop);
+        setMessage('success', 'Sensor logging stopped; the cameras finalize the session.');
+      }
     } catch (err) {
-      msg.className = 'mt-3 fw-bold text-danger';
-      msg.textContent = 'Recording control error: ' + err.message;
+      setMessage('danger', err.message);
     } finally {
       busy = false;
       refresh();
     }
   }
 
-  el('sense-start').onclick = () => setCollect(true);
-  el('sense-stop').onclick = () => setCollect(false);
-  el('sense-poweroff').onclick = async () => {
-    if (!confirm('Shut down the SENSE Raspberry Pi?\n\nThis will also disconnect the PACE Wi-Fi and dashboard.')) return;
-    if (!confirm('Final confirmation: Power off SENSE now?')) return;
-    const msg = el('sense-message');
-    msg.className = 'mt-3 fw-bold text-warning';
-    msg.textContent = 'Requesting graceful shutdown of SENSE…';
+  async function setMode(mode) {
+    if (busy) return;
+    busy = true;
+    setMessage('muted', 'Switching camera mode…');
     try {
-      const response = await fetch(urls.poweroff, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf } });
-      const result = await response.json();
-      if (!response.ok) throw Error(result.error || 'Poweroff request failed');
-      msg.className = 'mt-3 fw-bold text-danger';
-      msg.textContent = 'SENSE is shutting down gracefully. Wait ~15 seconds before disconnecting power.';
+      await post(urls.haloMode, JSON.stringify({ mode: mode }), { 'Content-Type': 'application/json' });
+      setMessage('success', mode === 'sfm_local' ? 'Camera mode: 3D / SfM.' : 'Camera mode: Standard.');
     } catch (err) {
-      msg.className = 'mt-3 fw-bold text-danger';
-      msg.textContent = 'SENSE poweroff error: ' + err.message;
+      setMessage('danger', err.message);
+    } finally {
+      busy = false;
+      refresh();
+    }
+  }
+
+  el('rec-start').onclick = () => control('start');
+  el('rec-stop').onclick = () => control('stop');
+  if (haloEnabled) {
+    el('rec-cameras').onchange = () => renderRecording(last.available, last.statusKnown, last.collecting,
+                                                       last.halo && last.halo.online ? last.halo : null);
+    el('halo-mode-standard').onclick = () => setMode('standard');
+    el('halo-mode-sfm').onclick = () => setMode('sfm_local');
+  }
+  el('poweroff').onclick = async () => {
+    if (!confirm('Shut down SENSE-HALO?\n\nThis will also disconnect the PACE Wi-Fi and dashboard.')) return;
+    if (!confirm('Final confirmation: Power off SENSE-HALO now?')) return;
+    setMessage('warning', 'Requesting a graceful shutdown…');
+    try {
+      await post(urls.poweroff);
+      setMessage('danger', 'SENSE-HALO is shutting down. Wait ~15 seconds before disconnecting power.');
+    } catch (err) {
+      setMessage('danger', 'Poweroff error: ' + err.message);
     }
   };
 
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
   setInterval(refresh, 2500);
 })();

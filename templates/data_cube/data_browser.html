@@ -3,27 +3,16 @@
 
 {% block content %}
 <div class="container-fluid px-2 px-md-4 py-3">
-    <div class="text-center mb-4">
-        <div class="pace-icon-tile pace-icon-tile-mint mx-auto mb-3">
-            <i class="bi bi-cpu"></i>
-        </div>
-        <h1>SENSE</h1>
-        <p class="text-muted">Export collected sensor and survey data.</p>
-        <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
-            <a href="{% url 'sense_home' %}" class="btn btn-pace-outline"><i class="bi bi-sliders"></i> SENSE Controller</a>
-            <a href="{% url 'dashboard_tab' %}" class="btn btn-pace-outline"><i class="bi bi-clipboard-data"></i> Sensor Dashboard</a>
-            <a href="{% url 'data_browser' %}" class="btn btn-pace-sky" aria-current="page"><i class="bi bi-database"></i> Data &amp; Export</a>
-        </div>
-    </div>
+    {% include "data_cube/_sense_halo_header.html" with page="data" subtitle="Export sensor, survey and camera session data." %}
     <div class="container px-0">
 
     <!-- Exports -->
     <div class="pace-card p-4 mb-4">
         <div class="pace-section-title">
             <div class="pace-icon-tile pace-icon-tile-mint"><i class="bi bi-download"></i></div>
-            Export
+            Sensor &amp; survey export
         </div>
-        <p><a href="{% url 'sense_home' %}#sense-readings">View sensor readings and surveys on the SENSE Controller</a></p>
+        <p><a href="{% url 'sense_home' %}#sense-readings">View sensor readings and surveys on the Controller</a></p>
         <p class="text-muted mb-3">
             Exports the route as a single CSV with continuous points (one every
             ~5&nbsp;m) and matching sensor measurements — survey stops are
@@ -81,6 +70,118 @@
         </div>
     </div>
 
+
+    {% if halo_enabled %}
+        <div class="row g-3 mb-4">
+            <div class="col-6">
+                <div class="pace-card p-3 text-center h-100">
+                    <small class="text-muted text-uppercase fw-bold">Camera sessions</small>
+                    <div class="fs-3 fw-bold">{{ halo_sessions|length }}</div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="pace-card p-3 text-center h-100">
+                    <small class="text-muted text-uppercase fw-bold">Stereo Pairs</small>
+                    <div class="fs-3 fw-bold">{{ total_pairs }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="pace-card p-4 mb-4">
+            <div class="pace-section-title">
+                <div class="pace-icon-tile pace-icon-tile-mint"><i class="bi bi-download"></i></div>
+                Camera session export
+            </div>
+            <p class="text-muted mb-3">
+                Download a CSV overview of all camera sessions (handed-off Standard sessions and 3D / SfM sessions in the camera store),
+                or export individual CSV/JSON manifests and archives (including raw stereo videos for COLMAP / SfM) per session below.
+            </p>
+            <a href="{% url 'halo_export_summary_csv' %}" class="btn btn-pace-mint">
+                <i class="bi bi-file-earmark-spreadsheet-fill"></i> Export All Sessions Summary (CSV)
+            </a>
+        </div>
+
+        {% if not halo_online %}
+        <div class="alert alert-warning pace-card p-3 mb-4" role="status">
+            The camera control is offline — only sessions already handed off to SENSE are listed below.
+        </div>
+        {% endif %}
+
+        <div class="pace-card p-3 p-md-4">
+            <div class="pace-section-title">
+                <div class="pace-icon-tile pace-icon-tile-sun"><i class="bi bi-folder2-open"></i></div>
+                Camera sessions ({{ halo_sessions|length }})
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Session</th>
+                            <th class="text-nowrap">Sync / Live</th>
+                            <th class="text-nowrap">Size</th>
+                            <th>Artifacts</th>
+                            <th class="text-nowrap">Archive</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in halo_sessions %}
+                        <tr>
+                            <td>
+                                <div class="font-monospace small fw-semibold text-break">{{ item.id }}</div>
+                                <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
+                                    {% if item.mode == 'sfm_local' %}
+                                    <span class="badge bg-success" style="font-size: 0.7rem;">3D/SfM</span>
+                                    {% else %}
+                                    <span class="badge bg-primary" style="font-size: 0.7rem;">Standard</span>
+                                    {% endif %}
+                                    <span class="badge {% if item.location == 'sense' %}bg-info text-dark{% else %}bg-secondary{% endif %}" style="font-size: 0.7rem;">
+                                        {% if item.location == 'sense' %}Handed off{% else %}Camera store{% endif %}
+                                    </span>
+                                    {% if item.started_at_utc %}
+                                    <small class="text-muted" style="font-size: 0.72rem;">{{ item.started_at_utc|slice:":19" }}Z</small>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="small text-nowrap">
+                                <div><strong>{{ item.pairs|default:"—" }}</strong> pairs</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">Skew {{ item.skew_exceeded|default:"—" }} · IMU {{ item.imu_gaps|default:"—" }}</div>
+                            </td>
+                            <td class="small text-nowrap">{{ item.size_mib }} MiB</td>
+                            <td>
+                                <div class="d-flex gap-1 flex-wrap">
+                                    {% for art in item.artifacts %}
+                                    <a class="btn btn-sm btn-outline-secondary py-0 px-1" style="font-size: 0.74rem;" title="{{ art }}" href="{% url 'halo_export_artifact' item.id art %}">{{ art|cut:".csv"|cut:".json"|cut:"_report" }}</a>
+                                    {% empty %}
+                                    <span class="text-muted small">—</span>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex gap-1 flex-wrap">
+                                    {% if item.location == 'sense' %}
+                                    <a class="btn btn-sm btn-pace-mint py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}">Meta ZIP</a>
+                                    <a class="btn btn-sm btn-pace-sky py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Full ZIP</a>
+                                    {% else %}
+                                    <a class="btn btn-sm btn-pace-mint py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}">Meta TAR</a>
+                                    <a class="btn btn-sm btn-pace-sky py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}?include_frames=1">Frames TAR</a>
+                                    {% endif %}
+                                    {% if item.raw_video_present %}
+                                    <a class="btn btn-sm btn-pace-primary py-0 px-2 text-nowrap" style="font-size: 0.76rem;" href="{% url 'halo_export_zip' item.id %}?include_video=1">+Video TAR</a>
+                                    {% endif %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 halo-delete" style="font-size: 0.76rem;" title="Delete session permanently" aria-label="Delete session {{ item.id }}" data-url="{% url 'halo_delete_session' item.id %}" data-session="{{ item.id }}" data-video="{{ item.raw_video_present|yesno:'1,0' }}"><i class="bi bi-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">No camera sessions yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
     </div>
 </div>
 
@@ -123,4 +224,29 @@
         });
     })();
 </script>
+{% if halo_enabled %}
+<script>
+document.querySelectorAll('.halo-delete').forEach(button => {
+    button.addEventListener('click', async () => {
+        const sid = button.dataset.session;
+        const video = button.dataset.video === '1' ? ' including its raw stereo videos' : '';
+        if (!confirm('Permanently delete session ' + sid + '?\n\nThis removes the session' + video +
+                     ' from the camera store and its handed-off copy. Exports already downloaded are kept. This cannot be undone.')) return;
+        button.disabled = true;
+        try {
+            const response = await fetch(button.dataset.url, {
+                method: 'POST', credentials: 'same-origin',
+                headers: {'X-CSRFToken': document.getElementById('csrf-token').value}
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw Error(result.error || 'Delete failed (' + response.status + ')');
+            window.location.reload();
+        } catch (error) {
+            alert(error.message);
+            button.disabled = false;
+        }
+    });
+});
+</script>
+{% endif %}
 {% endblock %}
