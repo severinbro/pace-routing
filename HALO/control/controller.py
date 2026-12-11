@@ -25,7 +25,7 @@ STATE = DATA / 'ui-state.json'
 STOP = DATA / '.ui_stop'
 LIVE_TELEMETRY = DATA / 'live-telemetry.json'
 MODE_FILE = DATA / 'mode.json'
-VALID_MODES = ('live_semseg', 'sfm_local')
+VALID_MODES = ('standard', 'sfm_local')
 EXPORTABLE_ARTIFACTS = (
     'pairs.csv',
     'frames.csv',
@@ -65,7 +65,8 @@ def atomic_json(path, value):
 def current_mode():
     data = load_json(MODE_FILE)
     mode = data.get('mode')
-    return mode if mode in VALID_MODES else 'live_semseg'
+    # 'live_semseg' predates the removal of live segmentation; it meant 'standard'.
+    return mode if mode in VALID_MODES else 'standard'
 
 
 def set_mode(mode):
@@ -269,7 +270,7 @@ def session_info(path):
         total_bytes = 0
     artifacts = [name for name in EXPORTABLE_ARTIFACTS if (path / name).is_file()]
     return {'id': path.name.lstrip('.').removesuffix('.partial'), 'stage': stage,
-            'mode': 'sfm_local' if (path / '.mode_local').exists() else 'live_semseg',
+            'mode': 'sfm_local' if (path / '.mode_local').exists() else 'standard',
             'size_bytes': total_bytes,
             'artifacts': artifacts,
             'sync': report, 'capture': capture,
@@ -335,7 +336,7 @@ def _quat_to_euler_deg(qi, qj, qk, qr):
 
 
 def telemetry():
-    """Return latest BNO085 IMU and BH1750 light readings plus live outbox count."""
+    """Return latest BNO085 IMU and BH1750 light readings."""
     is_live = active()
     candidates = []
     if SESSIONS.is_dir():
@@ -396,12 +397,9 @@ def telemetry():
             if imu_data is not None and light_data is not None:
                 break
 
-    outbox = DATA / 'live_outbox'
-    outbox_count = sum(1 for _ in outbox.rglob('frame_*.meta.json')) if outbox.is_dir() else 0
     return {
         'imu': imu_data,
         'light': light_data,
-        'live_outbox_frames': outbox_count,
     }
 
 

@@ -1,8 +1,7 @@
 # SENSE — Processing and receiving platform
 
 SENSE runs the shared PACE web app and receives HALO recordings. HALO sends
-v2 live JPEG previews during capture and v1 verified session archives after
-extraction. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
+verified v1 session archives after extraction. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
 
 ## 1. Architecture
 
@@ -29,18 +28,12 @@ extraction. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
 │  │ Shared Storage Volume: /data                              │  │
 │  │ ├── staging/     (temporäre Downloads & Entpackung)       │  │
 │  │ ├── incoming/    (geprüfte, freigegebene Sessions)        │  │
-│  │ ├── processing/  (AI HAT+ / SfM processing)     │  │
+│  │ ├── processing/  (offline / SfM processing)     │  │
 │  │ ├── completed/   (processed)                     │  │
 │  │ └── failed/      (Fehlerhafte Datensätze)                 │  │
 │  └───────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
 ```
-
-Nginx also proxies `POST /halo-upload/v2/sessions/<SESSION_ID>/frames` to
-the receiver. The same shared Bearer token authenticates both protocols.
-A v2 request is limited to 10 MiB, and a JPEG to 5 MiB. SENSE stores live
-frames under `data/live/` for downstream processing. Live previews do not
-replace the verified v1 archive.
 
 ## 2. Directory layout
 
@@ -61,7 +54,7 @@ pace-routing/SENSE/
 │   └── ntp.Dockerfile
 ├── dashboard/                 # Internal HALO control and transfer reconciliation
 ├── receiver/
-│   ├── server.py             # Receiver for archive v1 and live v2
+│   ├── server.py             # Receiver for v1 session archives
 │   └── verify.py             # Kryptografische Manifest- & Strukturprüfung
 ├── data/                     # Local runtime data (ignored by Git)
 └── tests/
@@ -298,67 +291,4 @@ Check the Django app and HTTPS endpoint.
 ```bash
 docker compose exec -T pace-web python manage.py test data_cube.tests
 curl --cacert config/certs/server.crt https://10.42.10.1:18443/healthz
-```
-## Isolated segmentation replay
-
-The test stack exercises HALO Protocol v2 through HTTPS, Redis and a single
-worker, then commits a result in Django/PostgreSQL and renders an overlay. It
-uses a fixed mask and requires no HEF or Hailo device. Run these commands from
-the repository root with Docker Compose and Bash.
-
-```sh
-bash SENSE/tests/run_segmentation_fixture.sh verify
-```
-
-The Compose project is `pace-seg-fixture`. It publishes no host ports and uses
-its own volumes and generated fixture credentials. The normal SENSE Compose
-stack continues to use its existing receiver configuration.
-
-To exercise a real archived HALO image, supply a directory outside Git with
-`source.jpg`, a matching class-ID `mask.png`, `manifest.json` and
-`expected.json`. The test compares exact class counts and selected overlay
-pixels. Use the synthetic case as an example of the expected counts and pixel
-assertions.
-
-```sh
-bash SENSE/tests/run_segmentation_fixture.sh replay /path/to/segmentation-replay
-```
-
-Open **Segmentation** in the dashboard's main navigation as staff. **Overview**
-shows the selected frame's model, timing, pixel counts, and class shares.
-**Preview** compares the retained source JPEG and overlay. **Export** downloads
-the session CSV and the selected frame's source, mask, overlay, and class
-manifest. Results from the fixture are labeled **Test mask**. Frame files can
-expire while saved metrics and the session CSV remain available. The standard
-SENSE deployment shows committed results from its own database. The isolated
-fixture uses a separate database and the standard deployment starts with an
-empty segmentation page until results are committed there.
-
-### Stage the production worker wiring
-
-The optional `compose.segmentation.yaml` overlay configures the durable v2
-receiver and a worker profile. Admission defaults to disabled. From `SENSE/`,
-use `docker compose -f compose.yaml -f compose.segmentation.yaml --profile segmentation config --services`
-to inspect the service list.
-
-Before staging on SENSE, create `config/segmentation-internal.token` with a
-dedicated secret readable by the configured container UID/GID, and add
-`pace-web` to `PACE_ALLOWED_HOSTS` in `config/pace.env`. Set
-`SEGMENTATION_MODEL_DIR` to a directory mounted read-only by the worker. The
-worker's `/data` mount shares the receiver's live state. The preflight checks
-Redis, writable storage, the model mount and authenticated access to the
-result route without producing a result. With the overlay's web service
-running, check it with `docker compose -f compose.yaml -f compose.segmentation.yaml run --rm segmentation-worker python -m hailo_worker.preflight`.
-
-Keep `SEGMENTATION_ADMISSION_ENABLED=false` until the replacement HEF and its
-runtime adapter are verified on SENSE. The receiver requires the Hailo
-worker's readiness heartbeat before accepting a new frame. Keep HALO v2
-sending paused during cutover. To roll back, pause v2 sending and admission,
-then drain or preserve accepted work before stopping the worker. Check the
-dashboard and v1 archive transfer during the pilot.
-
-Remove the isolated stack and its test data when finished.
-
-```sh
-docker compose -p pace-seg-fixture -f SENSE/tests/compose.segmentation.yaml down -v
 ```

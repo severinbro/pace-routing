@@ -137,7 +137,7 @@ def halo_set_mode(request):
             return JsonResponse({'error': 'Invalid JSON payload'}, status=400)
     else:
         mode = str(request.POST.get('mode', '')).strip()
-    if mode not in ('live_semseg', 'sfm_local'):
+    if mode not in ('standard', 'sfm_local'):
         return JsonResponse({'error': 'Invalid mode'}, status=400)
     code, payload = control_request(f'mode/{mode}', 'POST')
     return JsonResponse(payload, status=code)
@@ -198,7 +198,6 @@ def _resolve_incoming_session(session_id: str) -> tuple[Path | None, str | None]
 def _collect_halo_sessions() -> tuple[list[dict], bool]:
     data_root = Path(settings.SENSE_DATA_DIR)
     incoming_root = data_root / 'incoming'
-    live_root = data_root / 'live'
     by_id: dict[str, dict] = {}
 
     if incoming_root.is_dir():
@@ -207,14 +206,12 @@ def _collect_halo_sessions() -> tuple[list[dict], bool]:
                 continue
             capture = _read_json_file(folder / 'capture.json')
             sync = _read_json_file(folder / 'sync_report.json')
-            live_dir = live_root / folder.name
-            live_frames = sum(1 for _ in live_dir.glob('frame_*')) if live_dir.is_dir() else 0
             total_bytes = sum(f.stat().st_size for f in folder.rglob('*') if f.is_file())
             artifacts = [name for name in EXPORTABLE_ARTIFACTS if (folder / name).is_file()]
             by_id[folder.name] = {
                 'id': folder.name,
                 'location': 'sense',
-                'mode': 'live_semseg',
+                'mode': 'standard',
                 'stage': 'received',
                 'raw_video_present': False,
                 'started_at_utc': capture.get('started_at_utc', ''),
@@ -226,7 +223,6 @@ def _collect_halo_sessions() -> tuple[list[dict], bool]:
                 'imu_gaps': sync.get('pairs_without_close_imu_bracket'),
                 'light_pairs': sync.get('pairs_with_light'),
                 'thermal_missing': sync.get('pairs_without_thermal'),
-                'live_frames': live_frames,
                 'size_mib': round(total_bytes / (1024 * 1024), 2),
                 'artifacts': artifacts,
             }
@@ -245,10 +241,8 @@ def _collect_halo_sessions() -> tuple[list[dict], bool]:
                 continue
             capture = item.get('capture') or {}
             sync = item.get('sync') or {}
-            live_dir = live_root / sid
-            live_frames = sum(1 for _ in live_dir.glob('frame_*')) if live_dir.is_dir() else 0
             size_bytes = item.get('size_bytes') or 0
-            mode = item.get('mode') or ('sfm_local' if stage == 'local_only' else 'live_semseg')
+            mode = 'sfm_local' if item.get('mode') == 'sfm_local' or stage == 'local_only' else 'standard'
             artifacts = [a for a in (item.get('artifacts') or []) if a in EXPORTABLE_ARTIFACTS]
             by_id[sid] = {
                 'id': sid,
@@ -265,7 +259,6 @@ def _collect_halo_sessions() -> tuple[list[dict], bool]:
                 'imu_gaps': sync.get('pairs_without_close_imu_bracket'),
                 'light_pairs': sync.get('pairs_with_light'),
                 'thermal_missing': sync.get('pairs_without_thermal'),
-                'live_frames': live_frames,
                 'size_mib': round(size_bytes / (1024 * 1024), 2),
                 'artifacts': artifacts,
             }
@@ -325,7 +318,6 @@ def halo_data(request):
         'halo_online': halo_online,
         'total_sessions': len(sessions),
         'total_pairs': sum(s['pairs'] or 0 for s in sessions),
-        'total_live_frames': sum(s['live_frames'] for s in sessions),
     })
 
 
@@ -339,7 +331,7 @@ def halo_export_summary_csv(request):
     writer.writerow([
         'session_id', 'mode', 'location', 'stage', 'started_at_utc', 'duration_s', 'pairs',
         'unpaired_left', 'unpaired_right', 'stereo_skew_exceeded',
-        'imu_gaps', 'light_pairs', 'thermal_missing', 'live_frames', 'size_mib',
+        'imu_gaps', 'light_pairs', 'thermal_missing', 'size_mib',
     ])
     for item in sessions:
         writer.writerow([
@@ -347,7 +339,7 @@ def halo_export_summary_csv(request):
             item['started_at_utc'], item['duration_s'], item['pairs'],
             item['unpaired_left'], item['unpaired_right'], item['skew_exceeded'],
             item['imu_gaps'], item['light_pairs'], item['thermal_missing'],
-            item['live_frames'], item['size_mib'],
+            item['size_mib'],
         ])
     filename = f"halo_sessions_summary_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
     response = HttpResponse(buffer.getvalue(), content_type='text/csv')

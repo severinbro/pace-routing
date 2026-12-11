@@ -39,11 +39,8 @@ services:
       LISTEN_HOST: "0.0.0.0"
       LISTEN_PORT: 8000
       PROTOCOL_VERSION: "1"
-      REDIS_HOST: "pace-redis"
       MIN_FREE_DISK_MB: "2048"
       LOG_LEVEL: "INFO"
-    depends_on:
-      - pace-redis
     networks:
       - sense-net
 

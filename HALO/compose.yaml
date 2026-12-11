@@ -80,7 +80,6 @@ services:
       - ./capture/bin:/app/capture/bin:ro
       - ./config/halo-upload.token:/run/secrets/halo-upload-token:ro
       - ./config/sense-server.crt:/run/secrets/sense-ca.crt:ro
-      - ./config:/etc/halo-camera/config:ro
     environment:
       HOME: /tmp
     depends_on:

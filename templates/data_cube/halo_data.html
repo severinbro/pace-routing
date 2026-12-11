@@ -8,7 +8,7 @@
             <i class="bi bi-camera-video"></i>
         </div>
         <h1>HALO</h1>
-        <p class="text-muted">Browse and export both transferred SENSE sessions (Live SemSeg) and local HALO sessions (3D / SfM).</p>
+        <p class="text-muted">Browse and export both transferred SENSE sessions (Standard) and local HALO sessions (3D / SfM).</p>
         <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
             <a href="{% url 'halo_home' %}" class="btn btn-pace-outline"><i class="bi bi-sliders"></i> HALO Controller</a>
             <a href="{% url 'halo_dashboard' %}" class="btn btn-pace-outline"><i class="bi bi-clipboard-data"></i> Sensor Dashboard</a>
@@ -17,22 +17,16 @@
     </div>
 
     <div class="row g-3 mb-4">
-        <div class="col-4">
+        <div class="col-6">
             <div class="pace-card p-3 text-center h-100">
                 <small class="text-muted text-uppercase fw-bold">Sessions</small>
                 <div class="fs-3 fw-bold">{{ total_sessions }}</div>
             </div>
         </div>
-        <div class="col-4">
+        <div class="col-6">
             <div class="pace-card p-3 text-center h-100">
                 <small class="text-muted text-uppercase fw-bold">Stereo Pairs</small>
                 <div class="fs-3 fw-bold">{{ total_pairs }}</div>
-            </div>
-        </div>
-        <div class="col-4">
-            <div class="pace-card p-3 text-center h-100">
-                <small class="text-muted text-uppercase fw-bold">Live Frames (v2)</small>
-                <div class="fs-3 fw-bold">{{ total_live_frames }}</div>
             </div>
         </div>
     </div>
@@ -82,7 +76,7 @@
                                 {% if item.mode == 'sfm_local' %}
                                 <span class="badge bg-success" style="font-size: 0.7rem;">3D/SfM</span>
                                 {% else %}
-                                <span class="badge bg-primary" style="font-size: 0.7rem;">SemSeg</span>
+                                <span class="badge bg-primary" style="font-size: 0.7rem;">Standard</span>
                                 {% endif %}
                                 <span class="badge {% if item.location == 'sense' %}bg-info text-dark{% else %}bg-secondary{% endif %}" style="font-size: 0.7rem;">
                                     {% if item.location == 'sense' %}SENSE{% else %}HALO{% endif %}
@@ -93,7 +87,7 @@
                             </div>
                         </td>
                         <td class="small text-nowrap">
-                            <div><strong>{{ item.pairs|default:"—" }}</strong> pairs · <strong>{{ item.live_frames }}</strong> live</div>
+                            <div><strong>{{ item.pairs|default:"—" }}</strong> pairs</div>
                             <div class="text-muted" style="font-size: 0.75rem;">Skew {{ item.skew_exceeded|default:"—" }} · IMU {{ item.imu_gaps|default:"—" }}</div>
                         </td>
                         <td class="small text-nowrap">{{ item.size_mib }} MiB</td>
@@ -138,7 +132,7 @@ document.querySelectorAll('.halo-delete').forEach(button => {
         const sid = button.dataset.session;
         const video = button.dataset.video === '1' ? ' including its raw stereo videos' : '';
         if (!confirm('Permanently delete session ' + sid + '?\n\nThis removes the session' + video +
-                     ' on HALO and its transferred copy on SENSE. Exports already downloaded and segmentation results are kept. This cannot be undone.')) return;
+                     ' on HALO and its transferred copy on SENSE. Exports already downloaded are kept. This cannot be undone.')) return;
         button.disabled = true;
         try {
             const response = await fetch(button.dataset.url, {

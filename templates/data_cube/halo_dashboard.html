@@ -44,10 +44,6 @@
                         <span class="label">Storage Free</span>
                         <span class="value"><span id="halo-free">--</span> GiB</span>
                     </div>
-                    <div class="pace-data-row">
-                        <span class="label">Live Outbox</span>
-                        <span class="value"><span id="halo-outbox">--</span> frames</span>
-                    </div>
                 </div>
             </div>
         </div>
@@ -259,9 +255,6 @@
     function applyTelemetry(tel, haloOnline, errorMsg) {
         const imu = tel.imu || null;
         const light = tel.light || null;
-        if (tel.live_outbox_frames != null) {
-            setText('halo-outbox', tel.live_outbox_frames);
-        }
 
         if (light && light.lux != null) {
             setText('light-lux', Number(light.lux).toFixed(1));
@@ -350,7 +343,6 @@
                     pwrEl.className = 'value small ' + (pwr ? (pwr.ok ? 'text-success' : 'text-danger fw-bold') : '');
                 }
                 setText('halo-free', ready.free_bytes != null ? (ready.free_bytes / 1073741824).toFixed(1) : '--');
-                setText('halo-outbox', tel.live_outbox_frames != null ? tel.live_outbox_frames : '--');
 
                 const readyBadge = document.getElementById('ready-badge');
                 const readyLabel = document.getElementById('ready-label');

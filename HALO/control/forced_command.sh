@@ -6,7 +6,7 @@ case "${args[0]:-}" in
     (( ${#args[@]} == 1 )) || exit 2 ;;
   mode)
     (( ${#args[@]} == 2 )) || exit 2
-    [[ "${args[1]}" == "live_semseg" || "${args[1]}" == "sfm_local" ]] || exit 2 ;;
+    [[ "${args[1]}" == "standard" || "${args[1]}" == "sfm_local" ]] || exit 2 ;;
   export)
     (( ${#args[@]} == 3 )) || exit 2
     [[ "${args[1]}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 2

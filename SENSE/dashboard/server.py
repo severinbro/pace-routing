@@ -254,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.internal_authorized():
                 return
             mode = path[len('/internal/mode/'):]
-            if mode not in ('live_semseg', 'sfm_local'):
+            if mode not in ('standard', 'sfm_local'):
                 self.respond(400, {'error': 'Invalid mode'})
                 return
             try:

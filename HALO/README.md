@@ -3,7 +3,7 @@
 HALO runs Redis, an on-demand `capture` service, a background `extractor`,
 a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
-In the HALO Controller (`/halo/`), staff can switch between **Live SemSeg (AI-HAT)** (live RGB/IMU frame streaming + transfer to SENSE) and **3D / SfM (Local on HALO)** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data locally on HALO without auto-transfer or cleanup).
+In the HALO Controller (`/halo/`), staff can switch between **Standard** (extract stereo pairs and transfer finished sessions to SENSE) and **3D / SfM (Local on HALO)** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data locally on HALO without auto-transfer or cleanup).
 
 ## Setup and timed recording
 
@@ -294,34 +294,13 @@ On **HALO › Data & Export** (`/halo/data/`), the trash button permanently
 deletes a session after a confirmation: the session folder on HALO (raw
 videos, frames, manifests) and the transferred copy on SENSE
 (`data/incoming/<session-id>/` and `data/metrics/<session-id>.json`).
-Segmentation results stored in the SENSE database are kept. HALO must be
-online, so a session is never removed from SENSE while a HALO copy could
+HALO must be online, so a session is never removed from SENSE while a HALO copy could
 still be listed or uploaded again. Sessions that are still recording,
 extracting, or uploading are refused. The SSH forced command allows the
 `delete <session-id>` verb for this; SENSE's `pace-web` mounts only
 `data/incoming/` and `data/metrics/` writable for it.
 
 ## Transfer to SENSE
-
-Staff can inspect committed frame segmentation in the main **Segmentation**
-section of the SENSE web interface. The page reads results stored on SENSE and
-offers frame previews and exports.
-
-The live JPEG uploader keeps the same frame and metadata on temporary failure.
-It stores permanent rejections and their reasons in `data/live_quarantine/`
-and continues with the next frame. To pause live sending, create
-`config/live-upload.paused`. Capture and v1 archive handling continue on their
-own schedules. If a credential or route error pauses live sending, correct it
-and remove `data/live-upload.configuration-error.json` to resume. Set
-`LIVE_UPLOAD_REQUIRE_DURABLE_RECEIPT=true` when cutting over to SENSE's durable
-v2 receiver. Capture enforces frame and byte limits on the outgoing queue even
-while live sending is paused.
-
-During capture, the uploader can send sampled JPEG previews and capture
-metadata over HTTPS via `POST /halo-upload/v2/sessions/<SESSION_ID>/frames`.
-The receiver authenticates with the shared Bearer token and limits each v2
-request to 10 MiB and each JPEG to 5 MiB. These previews are separate from the
-verified v1 session archive.
 
 After extraction finishes, HALO marks the session `.transfer_pending`. The
 uploader scans for those sessions and sends each once over HTTPS to the SENSE

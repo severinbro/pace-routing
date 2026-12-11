@@ -40,11 +40,11 @@
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
           <strong class="small text-uppercase"><i class="bi bi-sliders2 text-primary me-1"></i>Operation mode</strong>
-          <span id="halo-mode-badge" class="badge bg-primary ms-2">Live SemSeg</span>
-          <small id="halo-mode-desc" class="d-block text-muted mt-1">Streams RGB frames + IMU live to SENSE AI-HAT and transfers finished sessions.</small>
+          <span id="halo-mode-badge" class="badge bg-primary ms-2">Standard</span>
+          <small id="halo-mode-desc" class="d-block text-muted mt-1">Extracts stereo frame pairs and transfers finished sessions to SENSE; raw videos are removed once SENSE has verified the copy.</small>
         </div>
         <div class="btn-group" role="group" aria-label="HALO operation mode">
-          <button type="button" id="halo-mode-live" class="btn btn-sm btn-pace-primary" disabled><i class="bi bi-broadcast"></i> Live SemSeg (AI-HAT)</button>
+          <button type="button" id="halo-mode-standard" class="btn btn-sm btn-pace-primary" disabled><i class="bi bi-arrow-left-right"></i> Standard (transfer to SENSE)</button>
           <button type="button" id="halo-mode-sfm" class="btn btn-sm btn-pace-outline" disabled><i class="bi bi-box"></i> 3D / SfM (Local on HALO)</button>
         </div>
       </div>
@@ -99,17 +99,17 @@
     el('halo-start').disabled=!halo.online||!ready.ready||halo.recording_active;
     el('halo-stop').disabled=!halo.online||!halo.recording_active;
     el('halo-poweroff').disabled=!halo.online||halo.recording_active;
-    const mode=halo.mode==='sfm_local'?'sfm_local':'live_semseg';
+    const mode=halo.mode==='sfm_local'?'sfm_local':'standard';
     const modeDisabled=!halo.online||halo.recording_active;
-    el('halo-mode-live').disabled=modeDisabled;
+    el('halo-mode-standard').disabled=modeDisabled;
     el('halo-mode-sfm').disabled=modeDisabled;
-    el('halo-mode-live').className='btn btn-sm '+(mode==='live_semseg'?'btn-pace-primary':'btn-pace-outline');
+    el('halo-mode-standard').className='btn btn-sm '+(mode==='standard'?'btn-pace-primary':'btn-pace-outline');
     el('halo-mode-sfm').className='btn btn-sm '+(mode==='sfm_local'?'btn-pace-primary':'btn-pace-outline');
-    el('halo-mode-badge').textContent=mode==='sfm_local'?'3D / SfM (Local)':'Live SemSeg';
+    el('halo-mode-badge').textContent=mode==='sfm_local'?'3D / SfM (Local)':'Standard';
     el('halo-mode-badge').className='badge ms-2 '+(mode==='sfm_local'?'bg-success':'bg-primary');
     el('halo-mode-desc').textContent=mode==='sfm_local'
-      ?'Stores all raw stereo videos, frames, IMU, light and thermal data locally on HALO (no live upload, no auto-transfer or cleanup).'
-      :'Streams RGB frames + IMU live to SENSE AI-HAT and transfers finished sessions to SENSE.';
+      ?'Stores all raw stereo videos, frames, IMU, light and thermal data locally on HALO (no auto-transfer or cleanup).'
+      :'Extracts stereo frame pairs and transfers finished sessions to SENSE; raw videos are removed once SENSE has verified the copy.';
     const checkMeta={
       stereo_cameras:{icon:'bi-camera-video',label:'Stereo cameras'},
       imu:{icon:'bi-activity',label:'IMU'},
@@ -189,8 +189,8 @@
     el('halo-sessions').replaceChildren(...(list.sessions||[]).map(item=>{const row=document.createElement('tr'),q=item.sync||{},values=[item.id,item.stage,q.pairs??'—',q.pairs_exceeding_stereo_skew_limit??'—',q.pairs_without_close_imu_bracket??'—',q.pairs_with_light??'—',q.pairs!=null&&q.pairs_without_thermal!=null?q.pairs-q.pairs_without_thermal:'—',item.images_on_halo===true?'Yes':item.images_on_halo===false?'No':'—'];values.forEach((value,index)=>{const cell=document.createElement('td');cell.textContent=value;if(index===0)cell.className='font-monospace small';row.append(cell)});return row}));
   }catch(error){el('halo-connection').textContent='Offline';el('halo-connection').className='fs-3 fw-bold text-danger';el('halo-error').textContent=error.message;el('halo-start').disabled=true;el('halo-stop').disabled=true;el('halo-poweroff').disabled=true}finally{busy=false}}
   async function action(name){busy=true;el('halo-message').textContent=name==='start'?'Starting…':name==='stop'?'Requesting graceful stop…':'Requesting graceful HALO shutdown…';try{const response=await fetch(urls[name],{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':csrf}});const result=await response.json();if(!response.ok)throw Error(result.error||'Request failed');el('halo-message').textContent=name==='start'?'Recording requested.':name==='stop'?'Stop requested; finalizing capture.':'HALO is shutting down gracefully. Wait ~15 seconds before disconnecting power.'}catch(error){el('halo-message').textContent=error.message}finally{busy=false;refresh()}}
-  async function setMode(nextMode){busy=true;el('halo-message').textContent='Switching mode…';try{const response=await fetch(urls.mode,{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':csrf,'Content-Type':'application/json'},body:JSON.stringify({mode:nextMode})});const result=await response.json();if(!response.ok)throw Error(result.error||'Mode switch failed');el('halo-message').textContent=nextMode==='sfm_local'?'Mode set to 3D / SfM (Local on HALO).':'Mode set to Live SemSeg (AI-HAT).'}catch(error){el('halo-message').textContent=error.message}finally{busy=false;refresh()}}
-  el('halo-mode-live').onclick=()=>setMode('live_semseg');el('halo-mode-sfm').onclick=()=>setMode('sfm_local');
+  async function setMode(nextMode){busy=true;el('halo-message').textContent='Switching mode…';try{const response=await fetch(urls.mode,{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':csrf,'Content-Type':'application/json'},body:JSON.stringify({mode:nextMode})});const result=await response.json();if(!response.ok)throw Error(result.error||'Mode switch failed');el('halo-message').textContent=nextMode==='sfm_local'?'Mode set to 3D / SfM (Local on HALO).':'Mode set to Standard (transfer to SENSE).'}catch(error){el('halo-message').textContent=error.message}finally{busy=false;refresh()}}
+  el('halo-mode-standard').onclick=()=>setMode('standard');el('halo-mode-sfm').onclick=()=>setMode('sfm_local');
   el('halo-start').onclick=()=>action('start');el('halo-stop').onclick=()=>action('stop');el('halo-poweroff').onclick=()=>{if(!confirm('Shut down the HALO Raspberry Pi?'))return;if(!confirm('Final confirmation: Power off HALO now?'))return;action('poweroff')};document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});refresh();setInterval(refresh,2500);
 })();
 </script>

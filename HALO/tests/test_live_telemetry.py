@@ -323,7 +323,7 @@ class LiveTelemetryTests(unittest.TestCase):
                  patch.object(controller, "readiness", return_value={}), \
                  patch.object(controller, "telemetry", return_value={}), \
                  patch.object(controller, "system_metrics", return_value={}):
-                self.assertEqual(controller.current_mode(), "live_semseg")
+                self.assertEqual(controller.current_mode(), "standard")
                 res = controller.set_mode("sfm_local")
                 self.assertEqual(res["mode"], "sfm_local")
                 self.assertEqual(controller.current_mode(), "sfm_local")

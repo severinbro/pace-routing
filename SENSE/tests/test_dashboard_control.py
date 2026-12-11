@@ -76,7 +76,7 @@ class DashboardControlTests(unittest.TestCase):
             '--on-active=2s', '/usr/bin/systemctl', 'poweroff'
         )
 
-    def test_telemetry_reads_latest_imu_light_and_outbox(self):
+    def test_telemetry_reads_latest_imu_and_light(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp)
             sdir = data / 'sessions' / '20261126T120000.000Z-halo-1'
@@ -86,12 +86,8 @@ class DashboardControlTests(unittest.TestCase):
                 '1000,0.1,0.2,9.8,0.0,0.0,0.0,0.0,0.0,0.0,1.0\n'
             )
             (sdir / 'light.csv').write_text('utc_ns,lux\n1000,123.5\n')
-            outbox = data / 'live_outbox' / '20261126T120000.000Z-halo-1'
-            outbox.mkdir(parents=True)
-            (outbox / 'frame_000000.meta.json').write_text('{}')
             with patch.object(controller, 'DATA', data), patch.object(controller, 'SESSIONS', data / 'sessions'), patch.object(controller, 'active', return_value=False):
                 tel = controller.telemetry()
-            self.assertEqual(tel['live_outbox_frames'], 1)
             self.assertEqual(tel['light']['lux'], 123.5)
             self.assertAlmostEqual(tel['imu']['accel_z'], 9.8, places=2)
             self.assertAlmostEqual(tel['imu']['pitch_deg'], 0.0, places=2)
