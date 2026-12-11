@@ -37,7 +37,9 @@ class AtmosphericMeasurement(models.Model):
     # the SHT45 was fitted (BME280 on SENSE Gen 1). Pressure is always BME280.
     temp_humidity_sensor = models.CharField(max_length=16, blank=True, default='')
 
-# 3. Accelerometer Data Table (LIS3DH)
+# 3. Accelerometer Data Table (LIS3DH). The LIS3DH was removed when SENSE and
+# HALO merged; no new rows are written. The table keeps earlier campaigns'
+# readings, which the CSV export still joins. Motion now comes from HALO's BNO085.
 class AccelerometerMeasurement(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
     accX = models.FloatField()

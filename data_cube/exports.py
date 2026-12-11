@@ -155,8 +155,10 @@ def filter_outliers(df, columns=None, factor=1.5):
         replaced = outlier_mask.sum()
         if replaced:
             # Blank out the outliers, then carry the last valid value forward.
-            series = series.mask(outlier_mask)
-            series = series.ffill().bfill()
+            # Only the outliers are filled: rows without a reading (e.g. after
+            # a sensor was removed) stay empty instead of inheriting old values.
+            filled = series.mask(outlier_mask).ffill().bfill()
+            series = series.where(~outlier_mask, filled)
             result[col] = series
             total_replaced += replaced
             print(f"[exports] Outlier filter: replaced {replaced} values in '{col}' "

@@ -434,3 +434,16 @@ class HaloSessionDeleteTests(TestCase):
         with override_settings(SENSE_DATA_DIR=self.root):
             self.assertEqual(self.client.get(self.url).status_code, 405)
         self.assertTrue(self.session_dir.exists())
+
+
+class OutlierFilterTests(TestCase):
+    def test_only_outliers_are_filled(self):
+        import math
+        import pandas as pd
+        from data_cube.exports import filter_outliers
+
+        # Rows 6-7 have no reading (sensor removed); row 3 is an outlier.
+        df = pd.DataFrame({'accX': [1.0, 1.1, 0.9, 50.0, 1.0, 1.2, None, None]})
+        result = filter_outliers(df)['accX'].tolist()
+        self.assertEqual(result[3], 0.9)
+        self.assertTrue(math.isnan(result[6]) and math.isnan(result[7]))

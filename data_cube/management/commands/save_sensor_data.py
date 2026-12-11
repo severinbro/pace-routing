@@ -6,7 +6,6 @@ from data_cube.models import (
     GNSSPhoneMeasurement,
     GNSSSensorMeasurement,
     AtmosphericMeasurement, 
-    AccelerometerMeasurement, 
     AirQualityMeasurement,
     ParticulateMeasurement, 
     NoiseMeasurement        
@@ -54,14 +53,6 @@ class Command(BaseCommand):
                     pressure=data.get('preshPa'),
                     humidity=data.get('humRH'),
                     temp_humidity_sensor=data.get('th_sensor') or '',
-                )
-
-                # 3. Save Accelerometer (Unpacking the arrays)
-                acc = data.get('acc', [0, 0, 0])
-                ang = data.get('ang', [0, 0, 0])
-                AccelerometerMeasurement.objects.create(
-                    accX=acc[0], accY=acc[1], accZ=acc[2],
-                    angleX=ang[0], angleY=ang[1], angleZ=ang[2]
                 )
 
                 # 4. Save Air Quality

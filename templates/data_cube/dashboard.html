@@ -166,38 +166,6 @@
         </div>
     </div>
 
-    <div class="row g-3 mb-3">
-        
-        <div class="col-md-12">
-            <div class="pace-card h-100 p-4">
-                <div class="pace-section-title">
-                    <div class="pace-icon-tile pace-icon-tile-lavender"><i class="bi bi-activity"></i></div>
-                    Motion &amp; Orientation
-                </div>
-                <div class="row">
-                    <div class="col-md-6 border-end border-3">
-                        <h6 class="text-center text-muted small text-uppercase">Acceleration (m/s²)</h6>
-                        <div style="height: 200px;"><canvas id="accelChart"></canvas></div>
-                        <div class="row text-center mt-3 g-2">
-                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Acc X</small><span class="fw-bold fs-5" id="accX">--</span> m/s²</div>
-                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Acc Y</small><span class="fw-bold fs-5" id="accY">--</span> m/s²</div>
-                            <div class="col-4"><small class="text-muted d-block">Acc Z</small><span class="fw-bold fs-5" id="accZ">--</span> m/s²</div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <h6 class="text-center text-muted small text-uppercase">Rotation (Degrees)</h6>
-                        <div style="height: 200px;"><canvas id="gyroChart"></canvas></div>
-                        <div class="row text-center mt-3 g-2">
-                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Pitch (X)</small><span class="fw-bold fs-5" id="angX">--</span>°</div>
-                            <div class="col-4 border-end border-3"><small class="text-muted d-block">Roll (Y)</small><span class="fw-bold fs-5" id="angY">--</span>°</div>
-                            <div class="col-4"><small class="text-muted d-block">Yaw (Z)</small><span class="fw-bold fs-5" id="angZ">--</span>°</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <div class="row g-3">
 
         <div class="col-md-6">
@@ -255,34 +223,6 @@
         scales: { x: { display: false }, y: { beginAtZero: false } },
         plugins: { legend: { position: 'top', labels: { boxWidth: 10 } } }
     };
-
-    // 1. Accel Chart
-    const accelChart = new Chart(document.getElementById('accelChart'), {
-        type: 'line',
-        data: {
-            labels: Array(MAX_DATA_POINTS).fill(''),
-            datasets: [
-                { label: 'Acc X', borderColor: '#FF6B6B', data: [] },
-                { label: 'Acc Y', borderColor: '#4ECDC4', data: [] },
-                { label: 'Acc Z', borderColor: '#B19CD9', data: [] }
-            ]
-        },
-        options: chartOptions
-    });
-
-    // 2. Gyro Chart
-    const gyroChart = new Chart(document.getElementById('gyroChart'), {
-        type: 'line',
-        data: {
-            labels: Array(MAX_DATA_POINTS).fill(''),
-            datasets: [
-                { label: 'Pitch', borderColor: '#FFD93D', data: [] },
-                { label: 'Roll', borderColor: '#6EC6FF', data: [] },
-                { label: 'Yaw', borderColor: '#FF6B6B', data: [] }
-            ]
-        },
-        options: chartOptions
-    });
 
     // 3. Noise Chart
     const noiseChart = new Chart(document.getElementById('noiseChart'), {
@@ -385,16 +325,6 @@
                 document.getElementById('sensor_alt').innerText = (data.sensor_alt || 0).toFixed(1);
                 document.getElementById('sensor_sats').innerText = data.sensor_sats || 0;
 
-                // Acceleration Text
-                document.getElementById('accX').innerText = data.acc && data.acc[0] != null ? Number(data.acc[0]).toFixed(2) : '--';
-                document.getElementById('accY').innerText = data.acc && data.acc[1] != null ? Number(data.acc[1]).toFixed(2) : '--';
-                document.getElementById('accZ').innerText = data.acc && data.acc[2] != null ? Number(data.acc[2]).toFixed(2) : '--';
-
-                // Orientation Text
-                document.getElementById('angX').innerText = data.ang[0].toFixed(0);
-                document.getElementById('angY').innerText = data.ang[1].toFixed(0);
-                document.getElementById('angZ').innerText = data.ang[2].toFixed(0);
-                
                 // Noise Text
                 const realNoise = data.noise || 0; 
                 document.getElementById('db-level').innerText = realNoise.toFixed(1);
@@ -405,8 +335,6 @@
                 document.getElementById('pm10').innerText = data.pm10;
 
                 // --- Chart Updates ---
-                updateCharts(accelChart, [data.acc[0], data.acc[1], data.acc[2]]);
-                updateCharts(gyroChart, [data.ang[0], data.ang[1], data.ang[2]]);
                 updateCharts(noiseChart, [realNoise]);
                 updateCharts(satsChart, [data.accuracy || 0]);
                 updateCharts(sensorSatsChart, [data.sensor_sats || 0]);

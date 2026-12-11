@@ -99,7 +99,7 @@ Gunicorn (web:8000, 4 workers × 2 threads)  ── Django app
         └── Redis (redis:6379)    ── live sensor snapshot + write queue
 
 sensor_manager.py (pace_worker)
-        │  polls I2C bus 1 (SHT45, BME280, ENS160, LIS3DH, PMSA003I, SAM-M10Q GNSS)
+        │  polls I2C bus 1 (SHT45, BME280, ENS160, PMSA003I, SAM-M10Q GNSS)
         │  polls the PMSA003I particulate sensor on bus 1 (3.3 V)
         │  samples USB microphone (noise dB)
         │  reads phone GNSS from Redis ('gnss_phone')
@@ -133,7 +133,6 @@ The `sensor_worker` container polls the following sensors. The Pi 5's I2C bus 1 
 | SHT45 | I2C bus 1 (`0x44`) | Temperature, humidity | `AtmosphericMeasurement` |
 | PiicoDev BME280 | I2C bus 1 (`0x77`) | Pressure (temperature and humidity only while the SHT45 fails) | `AtmosphericMeasurement` |
 | PiicoDev ENS160 | I2C bus 1 | AQI, TVOC, eCO2 | `AirQualityMeasurement` |
-| PiicoDev LIS3DH | I2C bus 1 | Acceleration X/Y/Z, angles | `AccelerometerMeasurement` |
 | PMSA003I | I2C bus 1 (3.3 V) | PM1.0, PM2.5, PM10 | `ParticulateMeasurement` |
 | SAM-M10Q GNSS | I2C bus 1 | Latitude, longitude, altitude, satellites | `GNSSSensorMeasurement` |
 | USB microphone | `/dev/snd` | Noise level (dB) | `NoiseMeasurement` |
@@ -330,7 +329,7 @@ All sensor and survey data lives in PostgreSQL. Tables are written together per 
 | `GNSSPhoneMeasurement` | Admin smartphone browser | lat, lon, alt, satellites, accuracy |
 | `GNSSSensorMeasurement` | SAM-M10Q over I2C | lat, lon, alt, satellites |
 | `AtmosphericMeasurement` | SHT45 (T/RH), BME280 (pressure) | temperature, humidity, temp_humidity_sensor, pressure |
-| `AccelerometerMeasurement` | LIS3DH | accX/Y/Z, angleX/Y/Z |
+| `AccelerometerMeasurement` | LIS3DH (removed; earlier campaigns only) | accX/Y/Z, angleX/Y/Z |
 | `AirQualityMeasurement` | ENS160 | aqi, tvoc, eco2 |
 | `ParticulateMeasurement` | PMSA003I | pm1, pm25, pm10 |
 | `NoiseMeasurement` | USB microphone | noise_db |

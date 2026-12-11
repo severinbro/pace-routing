@@ -292,7 +292,7 @@ dtoverlay=i2c3-pi5,pins_22_23
 
 | Pi pin | Use | Devices |
 |---|---|---|
-| 1 / 3 / 5 / 9 | 3.3 V, SDA1, SCL1, GND | Qwiic chain: SHT45 `0x44`, BNO085 `0x4A`, BME280 `0x77`, ENS160 `0x53`, LIS3DH `0x19`, PMSA003I `0x12`, SAM-M10Q `0x42` |
+| 1 / 3 / 5 / 9 | 3.3 V, SDA1, SCL1, GND | Qwiic chain: SHT45 `0x44`, BNO085 `0x4A`, BME280 `0x77`, ENS160 `0x53`, PMSA003I `0x12`, SAM-M10Q `0x42` |
 | 17 / 15 / 16 / 20 / 25 | 3.3 V, SDA3, SCL3, GND, ADDR→GND | BH1750 light dome `0x23` (bus 3) |
 
 Power the PMSA003I with 3.3 V through the Qwiic chain. Its Adafruit
@@ -309,8 +309,13 @@ falls back to the BME280 for temperature and humidity. Each saved
 `AtmosphericMeasurement` records the source in `temp_humidity_sensor`
 (`SHT45` or `BME280`; empty for rows recorded before the SHT45 was fitted).
 On `docker stop` the worker finishes its current reading before it exits,
-so no I²C transfer is cut off. It exits on start if the BME280, ENS160 or
-LIS3DH cannot be reached, and Docker restarts it.
+so no I²C transfer is cut off. It exits on start if the BME280 or ENS160
+cannot be reached, and Docker restarts it.
+
+The LIS3DH accelerometer was removed; HALO's BNO085 records motion and
+orientation in each session's `imu.csv`. `AccelerometerMeasurement` keeps
+the readings of earlier campaigns, and the CSV export leaves its columns
+empty for newer readings.
 
 The microphone is the first ALSA input whose name contains
 `SENSE_MIC_DEVICE` (default `USB`); the Pi 5's default card is an HDMI

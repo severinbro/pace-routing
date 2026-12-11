@@ -11,7 +11,6 @@ from smbus2 import SMBus, i2c_msg
 # PiicoDev Modules
 from PiicoDev_BME280 import PiicoDev_BME280
 from PiicoDev_ENS160 import PiicoDev_ENS160
-from PiicoDev_LIS3DH import PiicoDev_LIS3DH
 
 # --- Initialization ---
 print("----- Initialization -----")
@@ -35,14 +34,12 @@ except Exception as e:
     sys.exit(1)
 
 # 2. Init Bus 1 for PiicoDev & SAM-M10Q GNSS (all on 3.3V).
-# BME280, ENS160 and LIS3DH are required: without them the loop cannot build a
+# BME280 and ENS160 are required: without them the loop cannot build a
 # snapshot, so exit and let Docker restart the worker.
 try:
     # The PiicoDev library defaults to Bus 1 internally
     atmo = PiicoDev_BME280()
     air = PiicoDev_ENS160()
-    motion = PiicoDev_LIS3DH()
-    motion.range = 2
     print("I2C Bus 1 (PiicoDev Sensors) Initialized.")
 except Exception as e:
     print(f"I2C Bus 1 Error: {e}. Retrying in {INIT_RETRY_DELAY_SECONDS}s via restart.")
@@ -302,9 +299,6 @@ while running:
         # Particulate Matter (PMSA003I)
         pm1, pm25, pm10 = get_pm_data()
         
-        # Motion
-        accX, accY, accZ = motion.acceleration
-        angX, angY, angZ = motion.angle
         
         # Noise
         noise_db = get_noise_db()
@@ -339,8 +333,6 @@ while running:
             "pm1": pm1,
             "pm25": pm25,
             "pm10": pm10,
-            "acc": [round(accX, 2), round(accY, 2), round(accZ, 2)],
-            "ang": [round(angX, 0), round(angY, 0), round(angZ, 0)],
             "noise": noise_db
         }
         
