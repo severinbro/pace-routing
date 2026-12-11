@@ -33,6 +33,7 @@ urlpatterns = [
     path('campaign/toggle-collect/', views.campaign_toggle_collect, name='campaign_toggle_collect'),
     path('campaign/status/', views.campaign_status, name='campaign_status'),
     path('campaign/poweroff/', views.campaign_poweroff, name='campaign_poweroff'),
+    path('campaign/reboot/', views.campaign_reboot, name='campaign_reboot'),
 
     # --- AUTH & LANDING ---
     # Successful sign-ins land on the project info page.

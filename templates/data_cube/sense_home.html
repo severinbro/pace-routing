@@ -80,7 +80,8 @@
         <label class="form-check-label small" for="rec-cameras">Include cameras</label>
       </div>
       {% endif %}
-      <button type="button" id="poweroff" class="btn btn-outline-danger ms-auto"><i class="bi bi-power"></i> Power off SENSE-HALO</button>
+      <button type="button" id="reboot" class="btn btn-outline-secondary ms-auto"><i class="bi bi-arrow-clockwise"></i> Restart SENSE-HALO</button>
+      <button type="button" id="poweroff" class="btn btn-outline-danger"><i class="bi bi-power"></i> Power off SENSE-HALO</button>
     </div>
     {% if halo_enabled %}
     <div class="border rounded p-3 mt-3">
@@ -169,6 +170,7 @@
     start: '{% url "recording_start" %}',
     stop: '{% url "recording_stop" %}',
     poweroff: '{% url "campaign_poweroff" %}',
+    reboot: '{% url "campaign_reboot" %}',
     haloStatus: '{% url "halo_status" %}',
     haloSessions: '{% url "halo_sessions" %}',
     haloMode: '{% url "halo_set_mode" %}'
@@ -412,6 +414,7 @@
     const canStart = includeCameras ? camerasReady : (available && statusKnown);
     el('rec-start').disabled = collecting || camerasActive || !canStart;
     el('rec-stop').disabled = !(collecting || camerasActive);
+    el('reboot').disabled = collecting || camerasActive;
   }
 
   let last = { available: false, statusKnown: false, collecting: false, halo: null };
@@ -526,6 +529,17 @@
       setMessage('danger', 'SENSE-HALO is shutting down. Wait ~15 seconds before disconnecting power.');
     } catch (err) {
       setMessage('danger', 'Poweroff error: ' + err.message);
+    }
+  };
+
+  el('reboot').onclick = async () => {
+    if (!confirm('Restart SENSE-HALO?\n\nThe PACE Wi-Fi and dashboard drop out for about a minute.')) return;
+    setMessage('warning', 'Requesting a restart…');
+    try {
+      await post(urls.reboot);
+      setMessage('warning', 'SENSE-HALO is restarting. Reconnect to the PACE Wi-Fi in about a minute, then reload this page.');
+    } catch (err) {
+      setMessage('danger', 'Restart error: ' + err.message);
     }
   };
 

@@ -925,15 +925,15 @@ def campaign_status(request):
     """Returns the current campaign state as JSON (for AJAX polling)."""
     return JsonResponse(campaign_state())
 
-def _dbus_poweroff_now():
-    """Invoke systemd-logind PowerOff over the mounted host system D-Bus."""
+def _dbus_power_action_now(action='PowerOff'):
+    """Invoke systemd-logind PowerOff or Reboot over the mounted host system D-Bus."""
     import subprocess
     subprocess.run(
         [
             'dbus-send', '--system', '--print-reply',
             '--dest=org.freedesktop.login1',
             '/org/freedesktop/login1',
-            'org.freedesktop.login1.Manager.PowerOff',
+            'org.freedesktop.login1.Manager.' + action,
             'boolean:false',
         ],
         check=False,
@@ -943,8 +943,13 @@ def _dbus_poweroff_now():
     )
 
 
-def _schedule_host_poweroff():
-    """Schedule a graceful SENSE host shutdown via host D-Bus, falling back to sysrq."""
+def _schedule_host_power_action(action='PowerOff'):
+    """Schedule a graceful SENSE host PowerOff or Reboot via host D-Bus.
+
+    A poweroff falls back to sysrq when the host D-Bus is not mounted; a
+    reboot has no fallback, because an sysrq reboot does not stop the
+    services first.
+    """
     import os
     import shutil
     import subprocess
@@ -957,7 +962,7 @@ def _schedule_host_poweroff():
                 'dbus-send', '--system', '--print-reply',
                 '--dest=org.freedesktop.login1',
                 '/org/freedesktop/login1',
-                'org.freedesktop.login1.Manager.CanPowerOff',
+                'org.freedesktop.login1.Manager.Can' + action,
             ],
             capture_output=True,
             text=True,
@@ -965,12 +970,15 @@ def _schedule_host_poweroff():
         )
         if probe.returncode != 0 or '"yes"' not in probe.stdout:
             detail = (probe.stderr or probe.stdout).strip()[:160]
-            raise OSError(detail or 'Host D-Bus rejected PowerOff check')
-        timer = threading.Timer(2.0, _dbus_poweroff_now)
+            raise OSError(detail or 'Host D-Bus rejected the ' + action + ' check')
+        timer = threading.Timer(2.0, _dbus_power_action_now, args=(action,))
         timer.daemon = True
         timer.start()
-        return {'shutting_down': True, 'method': 'systemd-logind', 'delay_seconds': 2}
+        key = 'rebooting' if action == 'Reboot' else 'shutting_down'
+        return {key: True, 'method': 'systemd-logind', 'delay_seconds': 2}
 
+    if action != 'PowerOff':
+        raise OSError('The host D-Bus is not available')
     with open('/proc/sysrq-trigger', 'w') as trigger:
         trigger.write('o')
     return {'shutting_down': True, 'method': 'sysrq'}
@@ -989,10 +997,40 @@ def campaign_poweroff(request):
     logger.warning('Poweroff requested by user %s — shutting down SENSE host.',
                    request.user.username)
     try:
-        payload = _schedule_host_poweroff()
+        payload = _schedule_host_power_action('PowerOff')
     except (OSError, subprocess.SubprocessError) as exc:
         logger.error('Poweroff failed: %s', exc)
         return JsonResponse({'error': 'Poweroff failed: ' + str(exc)}, status=500)
+    return JsonResponse(payload)
+
+
+@staff_member_required(login_url='admin_login')
+@require_POST
+def campaign_reboot(request):
+    """Restarts the SENSE host machine (Raspberry Pi 5).
+
+    Refuses while sensor logging or a HALO camera recording is active, so a
+    reboot never cuts a recording short. If the HALO controller cannot be
+    reached, the reboot still goes ahead: restarting may be the fix.
+    """
+    try:
+        collecting = r.get('collect_mode') == b'1'
+    except redis.RedisError:
+        collecting = False  # Redis down: nothing can be logging, restart may fix it.
+    if collecting:
+        return JsonResponse({'error': 'Stop the recording before restarting.'}, status=409)
+    if settings.HALO_ENABLED:
+        from data_cube.halo_views import control_request
+        code, halo = control_request('status')
+        if code == 200 and halo.get('recording_active'):
+            return JsonResponse({'error': 'Stop the camera recording before restarting.'}, status=409)
+    logger.warning('Reboot requested by user %s — restarting SENSE host.',
+                   request.user.username)
+    try:
+        payload = _schedule_host_power_action('Reboot')
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.error('Reboot failed: %s', exc)
+        return JsonResponse({'error': 'Reboot failed: ' + str(exc)}, status=500)
     return JsonResponse(payload)
 
 # --- ADMIN-ONLY: CREATE NON-ADMIN USER ---

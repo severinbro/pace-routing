@@ -296,11 +296,44 @@ class PlatformNavigationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()['shutting_down'])
         mock_ctrl.assert_called_once_with('poweroff', 'POST')
-        with patch('data_cube.views._schedule_host_poweroff', return_value={'shutting_down': True, 'method': 'systemd-logind'}):
+        with patch('data_cube.views._schedule_host_power_action', return_value={'shutting_down': True, 'method': 'systemd-logind'}) as mock_power:
             self.assertEqual(client.post(reverse('campaign_poweroff')).status_code, 403)
             response = client.post(reverse('campaign_poweroff'), HTTP_X_CSRFTOKEN=token)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()['shutting_down'])
+        mock_power.assert_called_once_with('PowerOff')
+
+    @override_settings(HALO_ENABLED=True)
+    def test_reboot_requires_post_csrf_and_staff_and_no_recording(self):
+        from data_cube.views import r
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.staff)
+        client.get(reverse('campaign_hub'))
+        token = client.cookies['csrftoken'].value
+        url = reverse('campaign_reboot')
+        self.assertEqual(client.get(url).status_code, 405)
+        self.assertEqual(client.post(url).status_code, 403)
+        previous = r.get('collect_mode')
+        try:
+            with patch('data_cube.views._schedule_host_power_action', return_value={'rebooting': True}) as mock_power, \
+                 patch('data_cube.halo_views.control_request') as mock_ctrl:
+                r.set('collect_mode', '1')
+                response = client.post(url, HTTP_X_CSRFTOKEN=token)
+                self.assertEqual(response.status_code, 409)
+                r.delete('collect_mode')
+                mock_ctrl.return_value = (200, {'online': True, 'recording_active': True})
+                self.assertEqual(client.post(url, HTTP_X_CSRFTOKEN=token).status_code, 409)
+                mock_power.assert_not_called()
+                mock_ctrl.return_value = (503, {'error': 'HALO control is unavailable'})
+                response = client.post(url, HTTP_X_CSRFTOKEN=token)
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()['rebooting'])
+            mock_power.assert_called_once_with('Reboot')
+        finally:
+            if previous is None:
+                r.delete('collect_mode')
+            else:
+                r.set('collect_mode', previous)
 
     def test_old_login_limits_failed_attempts(self):
         from data_cube.views import r

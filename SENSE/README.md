@@ -262,8 +262,9 @@ Django runs as `pace-web` with PostgreSQL and Redis. Open
 `/admin-home/` is a compatibility redirect for staff. Signed-in
 participants can open the survey and `/map/`. Staff can edit route
 stops and use the **SENSE-HALO** tab: the Controller at `/sense/` starts and
-stops one recording for cameras and sensors and lists camera sessions and
-saved readings and surveys; the Live Dashboard is at `/dashboard/`; Data &
+stops one recording for cameras and sensors, lists camera sessions and
+saved readings and surveys, and restarts or powers off the unit (restart is
+refused while a recording runs); the Live Dashboard is at `/dashboard/`; Data &
 Export at `/data-browser/` has all downloads.
 
 `/ui/` redirects to `/halo/`, which redirects to `/sense/`. Django authorizes staff actions with its

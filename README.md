@@ -36,8 +36,8 @@ and are excluded from Git. Sign in at `https://pace-routing.local/login/` (or `h
 to the project Info page at `/about/`). Staff navigation provides one
 **SENSE-HALO** section: the Controller `/sense/` (one recording for cameras and
 sensors, or sensors only; readiness checks; camera mode; session handoff;
-camera sessions; saved sensor and survey tables; CPU/RAM/storage metrics and
-graceful poweroff), the Live Dashboard `/dashboard/` (environmental sensors,
+camera sessions; saved sensor and survey tables; CPU/RAM/storage metrics;
+restart, refused while recording, and graceful poweroff), the Live Dashboard `/dashboard/` (environmental sensors,
 GNSS, light, camera preview, BNO085 motion) and Data & Export `/data-browser/`
 (sensor, survey, weather and amenity exports, camera session exports and
 per-session delete). It also provides
@@ -161,7 +161,7 @@ Only admin (`is_staff`) accounts may push GNSS fixes, so participant phones neve
 | `/` and `/survey/done/` | Signed in | Campaign survey and submission confirmation |
 | `/map/`, `/api/map-data/`, `/tiles/<z>/<x>/<y>.png` | Signed in | Leaflet map, live campaign context, and offline MBTiles |
 | `/admin-home/`, `/create-user/` | Staff | Compatibility redirect to `/about/` and participant account creation |
-| `/campaign/` and `/campaign/{start,abort,unlock-stop,toggle-collect,status,poweroff,stops}/` | Staff | Manage campaigns and route stops |
+| `/campaign/` and `/campaign/{start,abort,unlock-stop,toggle-collect,status,poweroff,reboot,stops}/` | Staff | Manage campaigns and route stops |
 | `/sense/`, `/dashboard/`, `/api/sense-system/`, `/api/latest-sensors/` | Staff | SENSE controls, saved readings and surveys, telemetry, and live sensor snapshot |
 | `/api/update-gnss/`, `/api/toggle-collect-mode/` | Staff POST | Receive phone GNSS fixes and manage sensor collection |
 | `/api/recording/{start,stop}/` | Staff POST | Start cameras and sensor logging together (`cameras=0`: sensors only); stop both |
