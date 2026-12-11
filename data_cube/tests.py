@@ -19,7 +19,7 @@ class PlatformNavigationTests(TestCase):
         self.staff = User.objects.create_user('operator', password='test-password', is_staff=True)
         self.participant = User.objects.create_user('participant', password='test-password')
 
-    @override_settings(HALO_ENABLED=True)
+    @override_settings(HALO_ENABLED=True, SENSE_HARDWARE_AVAILABLE=False)
     def test_staff_can_open_both_sections(self):
         self.client.force_login(self.staff)
         self.assertRedirects(self.client.get(reverse('admin_home')), reverse('about'))
@@ -134,6 +134,11 @@ class PlatformNavigationTests(TestCase):
             store.set.assert_not_called()
             self.assertFalse(self.client.post(toggle, {'active': '0'}).json()['collect_mode'])
             store.delete.assert_called_once_with('collect_mode')
+
+    @override_settings(SENSE_HARDWARE_AVAILABLE=True)
+    def test_configured_sense_hides_sensor_worker_notice(self):
+        self.client.force_login(self.staff)
+        self.assertNotContains(self.client.get(reverse('dashboard_tab')), 'sensor worker is not configured')
 
     def test_export_closes_once_when_wsgi_wraps_file(self):
         from data_cube.views import _stream_temp_file

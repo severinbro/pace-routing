@@ -16,7 +16,7 @@
     </div>
     {% if not hardware_available %}
     <div class="alert alert-warning pace-card p-3 mb-3" role="status">
-        The legacy SENSE sensor worker is unavailable. Live sensor readings may be empty.
+        The SENSE sensor worker is not configured (<code>SENSE_HARDWARE_AVAILABLE=false</code>). Live sensor readings may be empty.
     </div>
     {% endif %}
     <div class="row g-3 mb-3">
