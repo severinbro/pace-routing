@@ -1,7 +1,8 @@
 # SENSE — Processing and receiving platform
 
-SENSE runs the shared PACE web app and receives HALO recordings. HALO sends
-verified v1 session archives after extraction. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
+SENSE runs the shared PACE web app and receives HALO recordings. On the merged
+SENSE-HALO unit both run on this Pi; the HALO stack hands each session over as
+a verified v1 session archive after extraction. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
 
 ## 1. Architecture
 
@@ -256,11 +257,12 @@ Django runs as `pace-web` with PostgreSQL and Redis. Open
 `https://10.42.10.1:18443/login/` to sign in. The login lands on `/about/`.
 `/admin-home/` is a compatibility redirect for staff. Signed-in
 participants can open the survey and `/map/`. Staff can edit route
-stops and use the controllers and live sensor dashboards. The SENSE
-Controller at `/sense/` has start/stop controls and tables of saved readings
-and surveys. Use Data & Export at `/data-browser/` for downloads.
+stops and use the **SENSE-HALO** tab: the Controller at `/sense/` starts and
+stops one recording for cameras and sensors and lists camera sessions and
+saved readings and surveys; the Live Dashboard is at `/dashboard/`; Data &
+Export at `/data-browser/` has all downloads.
 
-`/ui/` redirects to `/halo/`. Django authorizes staff actions with its
+`/ui/` redirects to `/halo/`, which redirects to `/sense/`. Django authorizes staff actions with its
 session and CSRF checks, then calls the private control service using an
 internal token. After five failed Django login attempts, further attempts
 from that address are blocked for ten minutes. Keep tokens and the
@@ -282,7 +284,7 @@ ends gracefully after at most 30 minutes or when free space reaches 4 GiB.
 USB microphone once per loop and publishes the latest snapshot to Redis.
 `sensor-db-writer` (`manage.py save_sensor_data`) stores the queued
 5-second snapshots in PostgreSQL while recording is switched on in the
-SENSE Controller. Enable I²C in `/boot/firmware/config.txt` and reboot:
+SENSE-HALO Controller. Enable I²C in `/boot/firmware/config.txt` and reboot:
 
 ```ini
 [all]

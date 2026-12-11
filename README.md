@@ -1,9 +1,11 @@
 # Personalized Assessment of Urban Comfort for Explainable Routing (PACE)
 
-## Current SENSE and HALO layout
+## SENSE-HALO layout
 
-The same project tree is present on both Raspberry Pis. The shared Django login
-and PACE interface stay at the repository root. Each Pi runs only its own stack:
+SENSE (environmental sensors, web app, storage) and HALO (stereo cameras, IMU,
+light, thermal) run on one Raspberry Pi 5 with an NVMe SSD, the former SENSE
+Pi. The separate HALO Pi is no longer used. The shared Django login and PACE
+interface stay at the repository root; the Pi runs both Compose stacks:
 
 ```text
 pace-routing/
@@ -13,36 +15,39 @@ pace-routing/
 │   ├── compose.yaml
 │   ├── 3d_print_files/                 # SENSE enclosure CAD/STL files
 │   ├── config/ dashboard/ receiver/ tests/
-│   └── data/                           # Live SENSE data only on SENSE Pi
+│   └── data/                           # Live SENSE data (web, DB, received sessions)
 └── HALO/                               # Capture, extraction, upload, control
     ├── compose.yaml
     ├── 3d_print_files/                 # HALO V6 STL print files
     ├── capture/ control/ config/ tests/
-    └── data/                           # Live HALO data only on HALO Pi
+    └── data/                           # Live camera sessions before handoff
 ```
 
-Run `docker compose` from the directory for the Pi you are operating.
+Run `docker compose` from `SENSE/` for the web, sensor and database services
+and from `HALO/` for the camera services (see
+[HALO/README.md](HALO/README.md#merged-sense-halo-unit)).
 
-| Device | Linux account | Compose directory | PACE Wi-Fi address |
+| Device | Linux account | Compose directories | PACE Wi-Fi address |
 |---|---|---|---|
-| SENSE | `<sense-user>` | `/path/to/pace-routing/SENSE/` | `10.42.10.1` |
-| HALO | `<halo-user>` | `/path/to/pace-routing/HALO/` | `10.42.10.2` |
+| SENSE-HALO | `<sense-user>` | `/path/to/pace-routing/SENSE/`, `/path/to/pace-routing/HALO/` | `10.42.10.1` |
 
-Runtime data, `.env` files, certificates, SSH keys and tokens stay on their
-respective Pi and are excluded from Git and from the other Pi's mirrored code
-copy. Sign in at `https://pace-routing.local/login/` (or `https://10.42.10.1/login/`) with a Django account (redirects
-to the project Info page at `/about/`). Staff navigation provides dedicated sections
-for **SENSE** (SENSE Controller `/sense/` with recording control, saved sensor and survey tables,
-live CPU/RAM/Storage/temperature metrics & graceful poweroff, live Sensor Dashboard `/dashboard/`, and Data & Export `/data-browser/`),
-**HALO** (HALO Controller `/halo/` with recording control, live CPU/RAM/Storage/temperature metrics &
-graceful poweroff, live Sensor Dashboard `/halo/dashboard/`, and Data & Export `/halo/data/` with per-session delete),
+Runtime data, `.env` files, certificates, SSH keys and tokens stay on the Pi
+and are excluded from Git. Sign in at `https://pace-routing.local/login/` (or `https://10.42.10.1/login/`) with a Django account (redirects
+to the project Info page at `/about/`). Staff navigation provides one
+**SENSE-HALO** section: the Controller `/sense/` (one recording for cameras and
+sensors, or sensors only; readiness checks; camera mode; session handoff;
+camera sessions; saved sensor and survey tables; CPU/RAM/storage metrics and
+graceful poweroff), the Live Dashboard `/dashboard/` (environmental sensors,
+GNSS, light, camera preview, BNO085 motion) and Data & Export `/data-browser/`
+(sensor, survey, weather and amenity exports, camera session exports and
+per-session delete). It also provides
 **Campaigns & Participants** (`/campaign/`, including SENSE host poweroff), and **Map** (`/map/`,
 accessible to both staff and participants — showing campaign stops, status, and live position,
 with admin route-stop placement, backed by a lightweight offline MBTiles SQLite archive at
 `SENSE/data/maps/offline.mbtiles` served directly via `/tiles/{z}/{x}/{y}.png` — generate with
 `python3 scripts/build_mbtiles.py`), along with a top-right light/dark theme toggle.
-HALO uses its locally installed image and can [record and extract locally](HALO/README.md#test-a-capture-without-sense)
-while SENSE is offline.
+The old HALO pages (`/halo/`, `/halo/dashboard/`, `/halo/data/`) redirect to
+the SENSE-HALO pages.
 
 The architecture and installation notes below describe the original standalone
 PACE deployment. See [SENSE](SENSE/README.md) and [HALO](HALO/README.md)
@@ -159,11 +164,12 @@ Only admin (`is_staff`) accounts may push GNSS fixes, so participant phones neve
 | `/campaign/` and `/campaign/{start,abort,unlock-stop,toggle-collect,status,poweroff,stops}/` | Staff | Manage campaigns and route stops |
 | `/sense/`, `/dashboard/`, `/api/sense-system/`, `/api/latest-sensors/` | Staff | SENSE controls, saved readings and surveys, telemetry, and live sensor snapshot |
 | `/api/update-gnss/`, `/api/toggle-collect-mode/` | Staff POST | Receive phone GNSS fixes and manage sensor collection |
-| `/data-browser/`, `/export-{csv,survey-json,weather-csv,amenities-csv}/` | Staff | Export sensor and survey data |
-| `/halo/`, `/halo/dashboard/`, `/halo/data/` | Staff | HALO controls, telemetry, and session browser |
+| `/api/recording/{start,stop}/` | Staff POST | Start cameras and sensor logging together (`cameras=0`: sensors only); stop both |
+| `/data-browser/`, `/export-{csv,survey-json,weather-csv,amenities-csv}/` | Staff | Export sensor, survey and camera session data |
+| `/halo/`, `/halo/dashboard/`, `/halo/data/` | Staff | Redirect to `/sense/`, `/dashboard/`, `/data-browser/` |
 | `/halo/api/{status,sessions,telemetry,preview,mode,recordings/start,recordings/stop,poweroff}/` | Staff | HALO status, live sensor telemetry, snapshot preview, mode switch, and recording control |
 | `/halo/data/export-summary-csv/`, `/halo/data/<session_id>/export/{zip,<artifact>}/` | Staff | HALO session exports |
-| `/halo/data/<session_id>/delete/` (POST) | Staff | Permanently delete a HALO session on HALO and SENSE |
+| `/halo/data/<session_id>/delete/` (POST) | Staff | Permanently delete a camera session and its handed-off copy |
 | `/logout/`, `/admin/` | Signed in / staff | Sign out via POST / built-in Django admin |
 
 ### Survey
@@ -365,10 +371,10 @@ See [LICENSE](LICENSE).
 
 The SENSE deployment runs this Django app as `pace-web` behind its local HTTPS
 Nginx endpoint. The existing `/login/` view remains the only browser login.
-After signing in, staff select **SENSE** or **HALO** from the navigation on `/about/`. HALO's
-recording page is `/halo/`. The HALO page uses Django sessions and CSRF and
-proxies fixed status, session, start, and stop operations to SENSE's internal
-control service. Normal participant accounts cannot open HALO controls.
+After signing in, staff open **SENSE-HALO** from the navigation. Its pages use
+Django sessions and CSRF and proxy fixed camera status, session, start, and
+stop operations to SENSE's internal control service. Normal participant
+accounts cannot open these controls.
 
 `Dockerfile.sense` builds the web app for the SENSE Compose stack. Configure
 `PACE_DB_*`, `PACE_DJANGO_SECRET_KEY`, `PACE_DEBUG=false`,
@@ -378,11 +384,12 @@ the web container and kept outside Git. Both deployments use the same pinned
 web dependencies in `requirements-web.txt`. Standalone sensor dependencies
 are listed in `requirements.txt`.
 
-The SENSE and HALO pages remain available without a legacy SENSE sensor
-worker. SENSE recording requires both the sensor worker and database writer.
-Without them, staff can still view and export saved readings and surveys.
-HALO recording is gated
-by its camera, sensor, time synchronization, and storage preflight.
+The SENSE-HALO pages remain available without the sensor worker. Sensor
+logging requires both the sensor worker and database writer; without them,
+staff can still view and export saved readings and surveys. Camera recording
+is gated by its camera, IMU, light, time synchronization, and storage
+preflight. A combined recording starts the cameras first and switches on
+sensor logging only if they started.
 
 Run the integration tests with:
 

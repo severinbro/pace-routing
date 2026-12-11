@@ -3,7 +3,7 @@
 HALO runs Redis, an on-demand `capture` service, a background `extractor`,
 a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
-In the HALO Controller (`/halo/`), staff can switch between **Standard** (extract stereo pairs and transfer finished sessions to SENSE) and **3D / SfM (Local on HALO)** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data locally on HALO without auto-transfer or cleanup).
+On the SENSE-HALO Controller (`/sense/`), staff can switch the camera mode between **Standard** (extract stereo pairs and hand finished sessions to SENSE) and **3D / SfM** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data in `HALO/data/` without handoff or cleanup).
 
 ## Merged SENSE-HALO unit
 
@@ -156,11 +156,12 @@ in `imu.csv` along with read-window start, end, and duration.
 
 ## Test a capture from the PACE GUI
 
-On PACE Wi-Fi, sign in with a staff account on the
-[HALO page](https://10.42.10.1/halo/). Wait for **Online** and the
-required readiness checks to pass (thermal is optional; see below). Select **Start recording**, then **Stop and finalize**
-after a short capture. Look for the new session under **Sessions and
-synchronization**.
+On PACE Wi-Fi, sign in with a staff account and open the
+[SENSE-HALO Controller](https://10.42.10.1/sense/). Wait for the camera
+readiness checks to pass (thermal is optional; see below). Leave **Include
+cameras** on, select **Start recording**, then **Stop and finalize** after a
+short capture. The recording also logs the environmental sensors. Look for
+the new session under **Camera sessions and synchronization**.
 
 The GUI starts the uploader with each recording. For a test that only writes
 data to HALO, pause the SENSE receiver before recording. Run
@@ -266,7 +267,7 @@ mapping. A difference over 50 ms is flagged; a gap over 250 ms, a bad frame,
 or a disconnected camera is marked missing. Stereo and IMU data still finish
 and transfer in those cases.
 The thermal camera is therefore an optional readiness check: if it is
-missing or `THERMAL_ENABLED=false`, the HALO Controller shows it as
+missing or `THERMAL_ENABLED=false`, the SENSE-HALO Controller shows it as
 **Optional** (amber) and **Start recording** stays available. `thermal.json` records the pixel format and any
 source error. The temporary 25 Hz stream is removed once extraction succeeds;
 it remains for diagnosis if its source could not be decoded.
@@ -325,7 +326,7 @@ also mounts `/dev/i2c-3`.
 
 ## Delete a session
 
-On **HALO › Data & Export** (`/halo/data/`), the trash button permanently
+On **SENSE-HALO › Data & Export** (`/data-browser/`), the trash button permanently
 deletes a session after a confirmation: the session folder on HALO (raw
 videos, frames, manifests) and the transferred copy on SENSE
 (`data/incoming/<session-id>/` and `data/metrics/<session-id>.json`).
