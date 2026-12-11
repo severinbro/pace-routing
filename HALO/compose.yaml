@@ -1,22 +1,14 @@
 name: halo
 
-services:
-  redis:
-    image: redis:7.4-alpine
-    user: "${PACE_UID:-1000}:${PACE_GID:-1000}"
-    command:
-      - sh
-      - -c
-      - mkdir -p /data/redis && exec redis-server --protected-mode no --appendonly yes --appendfsync everysec --dir /data/redis
-    volumes:
-      - ${PACE_DATA_DIR:-./data}:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    restart: unless-stopped
+# The frame-extraction queue (halo:frames:*) lives in SENSE's Redis
+# (pace-redis). capture and extractor join SENSE's network for it, so the
+# SENSE stack must have been started once before this one.
+networks:
+  sense:
+    external: true
+    name: ${SENSE_NETWORK:-sense_sense-net}
 
+services:
   capture:
     profiles: ["manual"]
     build:
@@ -39,7 +31,9 @@ services:
       - ./capture/bin:/app/capture/bin:ro
     environment:
       HOME: /tmp
-      REDIS_HOST: redis
+      REDIS_HOST: ${HALO_REDIS_HOST:-pace-redis}
+    networks:
+      - sense
     restart: "no"
     stop_grace_period: 90s
 
@@ -57,10 +51,9 @@ services:
       - ./capture/bin:/app/capture/bin:ro
     environment:
       HOME: /tmp
-      REDIS_HOST: redis
-    depends_on:
-      redis:
-        condition: service_healthy
+      REDIS_HOST: ${HALO_REDIS_HOST:-pace-redis}
+    networks:
+      - sense
     cpus: 1.0
     init: true
     restart: unless-stopped

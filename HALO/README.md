@@ -1,6 +1,6 @@
 # HALO — Head-mounted Ambiance and Localization Optics
 
-HALO runs Redis, an on-demand `capture` service, a background `extractor`,
+HALO runs an on-demand `capture` service, a background `extractor`,
 a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
 On the SENSE-HALO Controller (`/sense/`), staff can switch the camera mode between **Standard** (extract stereo pairs and hand finished sessions to SENSE) and **3D / SfM** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data in `HALO/data/` without handoff or cleanup).
@@ -13,7 +13,10 @@ no longer used. The cameras, the BNO085 (bus 1) and the BH1750 (bus 3) are
 connected to the SENSE Pi. The uploader hands finished sessions over locally
 (`SENSE_HANDOFF=local`, see [Transfer to SENSE](#transfer-to-sense)), and
 the SENSE dashboard reaches the controller through a local socket instead of
-SSH.
+SSH. HALO has no Redis of its own: its frame-extraction queue
+(`halo:frames:*`) is in SENSE's `pace-redis`, which `capture` and `extractor`
+reach over SENSE's Compose network (`sense_sense-net`). Start the SENSE stack
+before this one; the extractor reconnects every 5 seconds while Redis is down.
 
 One-time setup on SENSE, from this `HALO/` directory (local files only;
 none of them belongs in Git):
@@ -27,9 +30,12 @@ install -m 644 ../SENSE/config/certs/server.crt config/sense-server.crt
 sudo install -m 644 config/99-halo-redis.conf /etc/sysctl.d/
 sudo sysctl -p /etc/sysctl.d/99-halo-redis.conf
 docker compose build extractor             # halo-camera-capture:local
-docker pull redis:7.4-alpine
-sudo docker compose up -d --no-build --pull never redis extractor uploader telemetry
+sudo docker compose up -d --no-build --pull never --remove-orphans extractor uploader telemetry
 ```
+
+`--remove-orphans` also removes the former `halo-redis-1` container. Its
+old queue under `data/redis/` is no longer read; the extractor finds every
+session without `.extraction_complete` on disk and queues it again.
 
 For the dashboard, install the controller socket. systemd listens on
 `/run/halo-control/control.sock` and starts `control/socket_command.py` as
@@ -63,7 +69,7 @@ is `<halo-user>@10.42.10.2`.
 sudo install -m 644 config/99-halo-redis.conf /etc/sysctl.d/99-halo-redis.conf
 sudo sysctl -p /etc/sysctl.d/99-halo-redis.conf
 sudo install -m 755 config/90-halo-timesync /etc/NetworkManager/dispatcher.d/
-sudo docker compose up -d --no-build redis extractor uploader
+sudo docker compose up -d --no-build extractor uploader
 bash ./record.sh 120
 sudo docker compose logs -f extractor
 ```
@@ -79,20 +85,20 @@ this `HALO/` directory. SENSE's mirrored source is in the sibling `SENSE/`
 directory, without SENSE's live database, keys or received image data.
 
 `record.sh 120` records for 120 seconds. You can pass any duration of at least
-1 second, such as `bash ./record.sh 15.5`. The script starts Redis, the
-extractor, and the uploader before starting one capture. A lock prevents
+1 second, such as `bash ./record.sh 15.5`. The script starts the
+extractor and the uploader before starting one capture. A lock prevents
 overlapping timed recordings. Capture returns after saving the videos and IMU
 log. Frame extraction runs in the background and writes `.extraction_complete`
 when it finishes. The extractor scans for missing or interrupted jobs and
-retries them. Redis stores its queue under `data/redis/` with append-only
-persistence.
+retries them. The queue is in SENSE's Redis (`pace-redis`, append-only
+persistence under `SENSE/data/pace-redis/`).
 
-Docker is enabled at boot on this Pi. Redis and the extractor use
+Docker is enabled at boot on this Pi. `pace-redis` and the extractor use
 `restart: unless-stopped`, so once started they come back after a reboot.
 Capture has no automatic restart and is excluded from a plain
 `sudo docker compose up -d`; it runs only when explicitly requested.
-If Redis or the extractor is manually stopped, `bash ./record.sh DURATION_SECONDS`
-starts them again.
+If the extractor is manually stopped, `bash ./record.sh DURATION_SECONDS`
+starts it again.
 
 The host's Redis memory-overcommit setting is installed from
 `config/99-halo-redis.conf` into `/etc/sysctl.d/` during setup. Check it with
@@ -311,17 +317,17 @@ expected recording distance.
 
 ## Queue and storage
 
-Compose runs Redis, the capture command, and the extractor on a private Docker
-network. Capture and extractor communicate through Redis using the session ID;
-Redis does not carry image or video bytes. Both containers mount the same host
-`data/` directory, which is where the session files are written and read. The
-processing Pi is not connected to this Compose network yet.
+Capture and extractor communicate through SENSE's Redis (`pace-redis`) on
+SENSE's Compose network, using the session ID; Redis does not carry image or
+video bytes. HALO's keys all start with `halo:frames:`, so they cannot clash
+with SENSE's keys. Both containers mount the same host `data/` directory,
+which is where the session files are written and read.
 
 Check queue depth with:
 
 ```bash
-sudo docker compose exec redis redis-cli LLEN halo:frames:pending
-sudo docker compose exec redis redis-cli LLEN halo:frames:processing
+docker exec sense-pace-redis redis-cli LLEN halo:frames:pending
+docker exec sense-pace-redis redis-cli LLEN halo:frames:processing
 ```
 
 The extractor has a one-core CPU limit and lower process priority so recording
@@ -332,8 +338,8 @@ encoder never drops frames during recording, or store an unlimited backlog.
 Timed recordings are not automatically deleted, so monitor available disk space.
 
 The capture container needs camera, DMA, and I²C device access, so run it on
-the camera Pi. Redis is reachable only on this Compose network; no host port is
-published. When separating the external BH1750FVI onto software I²C bus 3 on
+the camera Pi. Redis is reachable only on SENSE's Compose network; no host
+port is published. When separating the external BH1750FVI onto software I²C bus 3 on
 pins 14–17 (`dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=22,i2c_gpio_scl=23,i2c_gpio_delay_us=2`
 in `/boot/firmware/config.txt`), set `LIGHT_I2C_BUS=3` in `config/capture.env`
 and `PACE_LIGHT_I2C_DEVICE=/dev/i2c-3` in `.env` so the `telemetry` container
@@ -408,9 +414,8 @@ the local processed copy and validates local checksums before removing
 `data/sessions/<SESSION_ID>/`. The session metadata and verification receipts
 remain. An unverified transfer does not trigger cleanup.
 
-Redis remains private to the HALO Compose network. On the merged unit the
-upload is HTTPS to SENSE's own Nginx on `10.42.10.1:443`; the two Docker
-networks stay separate.
+Redis is not published on any host port. With `SENSE_HANDOFF=https` the
+upload is HTTPS to SENSE's own Nginx on `10.42.10.1:443`.
 
 ## Time synchronization over PACE
 

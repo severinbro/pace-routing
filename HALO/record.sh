@@ -22,5 +22,5 @@ if ! flock -n 9; then
   exit 1
 fi
 
-sudo docker compose up -d --no-build --pull never redis extractor uploader
+sudo docker compose up -d --no-build --pull never extractor uploader
 bash control/capture_with_retry.sh sudo docker compose run --rm --no-deps --pull never capture once "$duration"

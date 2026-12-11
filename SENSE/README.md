@@ -257,7 +257,9 @@ python3 receiver/verify.py data/incoming/<SESSION_ID>
 
 ## 7. Shared PACE interface
 
-Django runs as `pace-web` with PostgreSQL and Redis. Open
+Django runs as `pace-web` with PostgreSQL and Redis. The same Redis
+(`pace-redis`) also holds HALO's frame-extraction queue (`halo:frames:*`), so
+start this stack before HALO's. Open
 `https://10.42.10.1:18443/login/` to sign in. The login lands on `/about/`.
 `/admin-home/` is a compatibility redirect for staff. Signed-in
 participants can open the survey and `/map/`. Staff can edit route

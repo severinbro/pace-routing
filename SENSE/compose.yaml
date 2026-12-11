@@ -80,6 +80,8 @@ services:
     networks:
       - sense-net
 
+  # Also holds HALO's frame-extraction queue (halo:frames:*); HALO's capture
+  # and extractor join sense-net (Docker name sense_sense-net) to reach it.
   pace-redis:
     image: redis:7-alpine
     container_name: sense-pace-redis
