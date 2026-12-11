@@ -52,9 +52,12 @@ services:
     container_name: sense-dashboard
     restart: unless-stopped
     environment:
-      HALO_SSH_TARGET: "${HALO_SSH_TARGET:?Set HALO_SSH_TARGET in SENSE/.env}"
+      # Empty on the merged SENSE-HALO unit: the controller socket below is used.
+      # Set it to <user>@<address> to reach a separate HALO Pi over SSH.
+      HALO_SSH_TARGET: "${HALO_SSH_TARGET:-}"
     volumes:
       - ${PACE_DATA_DIR:-./data}:/data:ro
+      - /run/halo-control:/run/halo-control
       - ./config/halo-dashboard-key:/config/halo-dashboard-key:ro
       - ./config/halo-known-hosts:/config/known_hosts:ro
       - ./config/dashboard-internal.token:/config/dashboard-internal.token:ro

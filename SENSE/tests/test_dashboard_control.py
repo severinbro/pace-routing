@@ -2,8 +2,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import socket
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -20,6 +22,50 @@ def load(name, path):
 
 dashboard = load('dashboard_server', ROOT / 'dashboard/server.py')
 controller = load('halo_controller', ROOT.parent / 'HALO/control/controller.py')
+socket_command = load('halo_socket_command', ROOT.parent / 'HALO/control/socket_command.py')
+
+
+@unittest.skipUnless(hasattr(socket, 'AF_UNIX'), 'needs Unix sockets')
+class ControlSocketTests(unittest.TestCase):
+    """The dashboard talks to socket_command.py as systemd would run it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.tmp.name) / 'control.sock')
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(self.path)
+        self.server.listen(4)
+        self.script = 'print("{}")'
+
+        def accept():
+            while True:
+                try:
+                    conn, _ = self.server.accept()
+                except OSError:
+                    return
+                with conn, conn.makefile('rb') as rfile, conn.makefile('wb') as wfile:
+                    command = [sys.executable, '-c', 'import os, sys\n' + self.script]
+                    socket_command.serve(rfile, wfile, command=command)
+
+        threading.Thread(target=accept, daemon=True).start()
+
+    def tearDown(self):
+        self.server.close()
+        self.tmp.cleanup()
+
+    def test_command_returns_json_and_failures_raise(self):
+        self.script = 'print(\'{"request": "\' + os.environ["SSH_ORIGINAL_COMMAND"] + \'"}\')'
+        with patch.object(dashboard, 'HALO', ''), patch.object(dashboard, 'CONTROL_SOCKET', self.path):
+            self.assertEqual(dashboard.halo_command('mode', 'standard'), {'request': 'mode standard'})
+            self.script = 'print(\'{"error": "local receipt does not match"}\'); sys.exit(1)'
+            with self.assertRaisesRegex(RuntimeError, 'local receipt does not match'):
+                dashboard.halo_command('cleanup', 'a', 'b', 'c')
+
+    def test_missing_socket_is_reported_as_unavailable(self):
+        with patch.object(dashboard, 'HALO', ''), \
+                patch.object(dashboard, 'CONTROL_SOCKET', self.path + '.missing'):
+            with self.assertRaisesRegex(RuntimeError, 'HALO control is unavailable'):
+                dashboard.halo_command('status')
 
 
 class DashboardControlTests(unittest.TestCase):

@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -18,19 +19,68 @@ DATA = Path(os.environ.get('SENSE_DATA_ROOT', '/data'))
 SSH_KEY = '/config/halo-dashboard-key'
 KNOWN_HOSTS = '/config/known_hosts'
 INTERNAL_TOKEN_FILE = Path(os.environ.get('DASHBOARD_INTERNAL_TOKEN_FILE', '/config/dashboard-internal.token'))
+# HALO controller transport. On the merged SENSE-HALO unit the controller
+# listens on a local socket (HALO/config/halo-control.socket); a separate HALO
+# Pi is reached over SSH with a forced command when HALO_SSH_TARGET is set.
 HALO = os.environ.get('HALO_SSH_TARGET', '').strip()
+CONTROL_SOCKET = os.environ.get('HALO_CONTROL_SOCKET', '/run/halo-control/control.sock')
 SESSION_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\Z')
 RECONCILED = set()
 
 
+def ssh_command(*args):
+    return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',
+            '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + KNOWN_HOSTS,
+            '-i', SSH_KEY, HALO, *args]
+
+
+def read_header(reader):
+    """Parse the control socket's ``<exit code> <message>`` header line."""
+    line = reader.readline(1024)
+    if not line.endswith(b'\n'):
+        raise RuntimeError('HALO control closed the connection')
+    code, _, message = line.decode('utf-8', 'replace').strip().partition(' ')
+    try:
+        return int(code), message
+    except ValueError:
+        raise RuntimeError('HALO control sent an invalid response') from None
+
+
+def open_control(*args, timeout=25):
+    """Send one command to the control socket; return (socket, reader, code, message)."""
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(timeout)
+        sock.connect(CONTROL_SOCKET)
+        sock.sendall((' '.join(args) + '\n').encode('ascii'))
+        reader = sock.makefile('rb')
+        code, message = read_header(reader)
+    except OSError as exc:
+        sock.close()
+        raise RuntimeError(f'HALO control is unavailable: {exc}') from exc
+    except RuntimeError:
+        sock.close()
+        raise
+    return sock, reader, code, message
+
+
 def halo_command(*args):
-    command = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',
-               '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + KNOWN_HOSTS,
-               '-i', SSH_KEY, HALO, *args]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=25)
-    if result.returncode:
-        raise RuntimeError((result.stdout or result.stderr).strip()[:250])
-    return json.loads(result.stdout)
+    if HALO:
+        result = subprocess.run(ssh_command(*args), capture_output=True, text=True, timeout=25)
+        if result.returncode:
+            raise RuntimeError((result.stdout or result.stderr).strip()[:250])
+        return json.loads(result.stdout)
+    sock, reader, code, message = open_control(*args)
+    try:
+        body = reader.read().decode('utf-8', 'replace')
+    except OSError as exc:
+        raise RuntimeError(f'HALO control is unavailable: {exc}') from exc
+    finally:
+        reader.close()
+        sock.close()
+    if code:
+        raise RuntimeError((body or message).strip()[:250] or f'HALO control exited with {code}')
+    return json.loads(body)
 
 
 def read_json(path):
@@ -166,39 +216,19 @@ class Handler(BaseHTTPRequestHandler):
         if not SESSION_RE.fullmatch(session_id) or kind not in allowed_kinds:
             self.respond(400, {'error': 'Invalid export parameters'})
             return
-        command = [
-            'ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',
-            '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + KNOWN_HOSTS,
-            '-i', SSH_KEY, HALO, 'export', session_id, kind,
-        ]
-        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if not HALO:
+            self.stream_socket_export(session_id, kind)
+            return
+        proc = subprocess.Popen(ssh_command('export', session_id, kind),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             first_chunk = proc.stdout.read(65536)
             if not first_chunk:
                 err = proc.stderr.read(512).decode('utf-8', 'replace').strip()
                 proc.wait(timeout=5)
-                self.respond(404 if 'not found' in err.lower() else 503,
-                             {'error': err or 'HALO export returned no data'})
+                self.respond_export_error(err)
                 return
-            if kind.endswith('.json'):
-                ctype = 'application/json'
-            elif kind.endswith('.csv'):
-                ctype = 'text/csv'
-            else:
-                ctype = 'application/x-tar'
-            self.send_response(200)
-            self.send_header('Content-Type', ctype)
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Connection', 'close')
-            self.end_headers()
-            self.wfile.write(first_chunk)
-            while True:
-                chunk = proc.stdout.read(262144)
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-            self.wfile.flush()
-            self.close_connection = True
+            self.send_export(kind, first_chunk, proc.stdout)
         except (BrokenPipeError, ConnectionResetError, OSError):
             proc.kill()
         finally:
@@ -211,6 +241,52 @@ class Handler(BaseHTTPRequestHandler):
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 proc.kill()
+
+    def stream_socket_export(self, session_id, kind):
+        try:
+            sock, reader, code, message = open_control('export', session_id, kind, timeout=600)
+        except RuntimeError as exc:
+            self.respond(503, {'error': str(exc)[:200]})
+            return
+        try:
+            if code:
+                self.respond_export_error(message)
+                return
+            first_chunk = reader.read1(65536) if hasattr(reader, 'read1') else reader.read(65536)
+            if not first_chunk:
+                self.respond_export_error('')
+                return
+            self.send_export(kind, first_chunk, reader)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            reader.close()
+            sock.close()
+
+    def respond_export_error(self, err):
+        self.respond(404 if 'not found' in err.lower() else 503,
+                     {'error': err or 'HALO export returned no data'})
+
+    def send_export(self, kind, first_chunk, stream):
+        if kind.endswith('.json'):
+            ctype = 'application/json'
+        elif kind.endswith('.csv'):
+            ctype = 'text/csv'
+        else:
+            ctype = 'application/x-tar'
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.wfile.write(first_chunk)
+        while True:
+            chunk = stream.read(262144)
+            if not chunk:
+                break
+            self.wfile.write(chunk)
+        self.wfile.flush()
+        self.close_connection = True
 
     def do_GET(self):
         path = self.path.split('?', 1)[0]
@@ -280,8 +356,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    if not HALO:
-        raise SystemExit("Set HALO_SSH_TARGET before starting the dashboard service.")
     threading.Thread(target=reconcile_loop, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', 8080), Handler).serve_forever()
 

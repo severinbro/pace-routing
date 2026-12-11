@@ -1,0 +1,16 @@
+# HALO controller socket for the SENSE dashboard on the merged SENSE-HALO unit.
+# Install: see HALO/README.md (replace @USER@ and @REPO@ while copying).
+[Unit]
+Description=HALO controller socket for the SENSE dashboard
+
+[Socket]
+ListenStream=/run/halo-control/control.sock
+SocketUser=@USER@
+SocketGroup=@USER@
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

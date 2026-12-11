@@ -11,9 +11,9 @@ SENSE and HALO now run on one Raspberry Pi 5, the SENSE Pi with its NVMe SSD.
 This `HALO/` stack runs there next to the SENSE stack; the separate HALO Pi is
 no longer used. The cameras, the BNO085 (bus 1) and the BH1750 (bus 3) are
 connected to the SENSE Pi. The uploader hands finished sessions over locally
-(`SENSE_HANDOFF=local`, see [Transfer to SENSE](#transfer-to-sense)). Until
-the control path is joined too, the SENSE dashboard controls HALO over SSH at
-SENSE's own PACE address `10.42.10.1`.
+(`SENSE_HANDOFF=local`, see [Transfer to SENSE](#transfer-to-sense)), and
+the SENSE dashboard reaches the controller through a local socket instead of
+SSH.
 
 One-time setup on SENSE, from this `HALO/` directory (local files only;
 none of them belongs in Git):
@@ -31,14 +31,27 @@ docker pull redis:7.4-alpine
 sudo docker compose up -d --no-build --pull never redis extractor uploader telemetry
 ```
 
-For the dashboard, append the restricted key entry to SENSE's own
-`~/.ssh/authorized_keys`:
-`restrict,command="<repo>/HALO/control/forced_command.sh" <contents of ../SENSE/config/halo-dashboard-key.pub>`.
-Add SENSE's host key to `../SENSE/config/halo-known-hosts`
-(`ssh-keyscan -t ed25519 10.42.10.1 >> ../SENSE/config/halo-known-hosts`), set
-`HALO_SSH_TARGET=<sense-user>@10.42.10.1` in `../SENSE/.env`, and recreate the
-`dashboard` service. The HALO time-sync dispatcher (`90-halo-timesync`) is
-not needed: the merged unit uses SENSE's own clock.
+For the dashboard, install the controller socket. systemd listens on
+`/run/halo-control/control.sock` and starts `control/socket_command.py` as
+`<sense-user>` for each connection; it checks the command with
+`forced_command.sh` exactly as for SSH:
+
+```bash
+repo="$(cd .. && pwd)"
+for unit in halo-control.socket halo-control@.service; do
+  sed -e "s|@REPO@|$repo|g" -e "s|@USER@|$USER|g" "config/$unit" \
+    | sudo tee "/etc/systemd/system/$unit" >/dev/null
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now halo-control.socket
+```
+
+Leave `HALO_SSH_TARGET` empty in `../SENSE/.env` and recreate the `dashboard`
+service; it mounts `/run/halo-control`. The controller still uses
+passwordless `sudo` for `systemd-run`, `systemctl` and Docker. No SSH key
+or `known_hosts` entry is needed. Your own SSH access to the Pi is not
+affected. The HALO time-sync dispatcher (`90-halo-timesync`) is not needed:
+the merged unit uses SENSE's own clock.
 
 ## Setup and timed recording
 

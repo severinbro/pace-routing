@@ -84,8 +84,11 @@ password placeholders with the same password. Generate a persistent
 `PACE_DJANGO_SECRET_KEY`, for example with `openssl rand -hex 50`, and put it
 in `config/pace.env`. Keep `PACE_DEBUG=false` on SENSE. Configure the internal
 dashboard token, restricted SSH key, and known-hosts files referenced by
-`compose.yaml` before starting the services. In `.env`, set `HALO_SSH_TARGET`
-to the HALO Linux account and address used by that key.
+`compose.yaml` before starting the services. On the merged SENSE-HALO unit,
+leave `HALO_SSH_TARGET` empty in `.env`: the dashboard then controls HALO
+through the local socket `/run/halo-control/control.sock` (see
+[HALO/README.md](../HALO/README.md#merged-sense-halo-unit)). Set it to the
+HALO Linux account and address only for a separate HALO Pi reached over SSH.
 
 The template binds the test server to `127.0.0.1:18443` (HTTPS) and
 `127.0.0.1:18080` (HTTP). Bind HTTPS to the PACE interface for HALO access.

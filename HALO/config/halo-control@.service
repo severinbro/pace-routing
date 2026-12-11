@@ -1,0 +1,13 @@
+# One HALO controller command per socket connection (see halo-control.socket).
+[Unit]
+Description=HALO controller command
+Requires=halo-control.socket
+
+[Service]
+User=@USER@
+ExecStart=/usr/bin/python3 @REPO@/HALO/control/socket_command.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# Exports of full sessions stream for a while; status calls return at once.
+RuntimeMaxSec=3600
