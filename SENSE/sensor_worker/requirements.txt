@@ -1,0 +1,5 @@
+redis
+numpy
+sounddevice
+smbus2
+piicodev

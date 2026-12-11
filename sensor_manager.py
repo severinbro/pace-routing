@@ -1,3 +1,4 @@
+import os
 import time
 import sys
 import json
@@ -22,7 +23,7 @@ DATA_STREAM_REG = 0xFF
 
 # 1. Setup Redis Connection
 try:
-    r = redis.Redis(host='redis', port=6379, db=0)
+    r = redis.Redis(host=os.environ.get('PACE_REDIS_HOST', 'redis'), port=6379, db=0)
     print("Connected to Redis.")
 except Exception as e:
     print(f"Redis Connection Error: {e}")
@@ -45,12 +46,30 @@ try:
 except Exception as e:
     print(f"I2C Bus 1 (GNSS) Error: {e}")
     
-# 3. Init Bus 2 for PMSA (5V, only the particulate matter sensor)
+# 3. Init the bus for the PMSA003I. It runs on 3.3 V in the Qwiic chain on bus 1:
+# the Adafruit breakout pulls SDA/SCL up to VIN, so 5 V on VIN would put 5 V on
+# the Pi's GPIO. Its on-board boost converter still feeds the fan with 5 V.
+PMSA_I2C_BUS = int(os.environ.get('PMSA_I2C_BUS', '1'))
 try:
-    heavy_bus = SMBus(2) 
-    print("I2C Bus 2 (PMSA) Initialized.")
+    heavy_bus = SMBus(PMSA_I2C_BUS)
+    print(f"I2C Bus {PMSA_I2C_BUS} (PMSA) Initialized.")
 except Exception as e:
-    print(f"I2C Bus 2 Error: {e}")
+    print(f"I2C Bus {PMSA_I2C_BUS} (PMSA) Error: {e}")
+
+# 4. Select the USB microphone. ALSA's default card on the Pi 5 is an HDMI
+# output without capture, so pick the first input device whose name matches.
+MIC_DEVICE_MATCH = os.environ.get('SENSE_MIC_DEVICE', 'USB')
+try:
+    mic_index = next(
+        index for index, device in enumerate(sd.query_devices())
+        if device['max_input_channels'] > 0 and MIC_DEVICE_MATCH.lower() in device['name'].lower()
+    )
+    sd.default.device = (mic_index, None)
+    print(f"Microphone: {sd.query_devices(mic_index)['name']}")
+except StopIteration:
+    print(f"Microphone Error: no input device matching '{MIC_DEVICE_MATCH}'")
+except Exception as e:
+    print(f"Microphone Error: {e}")
 
 # --- Global variables ---
 # Two GNSS sources:

@@ -1,5 +1,6 @@
 import json
 import redis
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from data_cube.models import (
     GNSSPhoneMeasurement,
@@ -15,7 +16,7 @@ class Command(BaseCommand):
     help = 'Listens to Redis queue and saves sensor data to separated PostgreSQL tables'
 
     def handle(self, *args, **options):
-        r = redis.Redis(host='redis', port=6379, db=0)
+        r = redis.Redis(host=settings.PACE_REDIS_HOST, port=6379, db=0)
         self.stdout.write(self.style.SUCCESS('Started listening to sensor_db_queue...'))
 
         while True:

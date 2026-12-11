@@ -116,6 +116,49 @@ services:
     networks:
       - sense-net
 
+  # Environmental sensors (I2C bus 1) and USB microphone -> Redis snapshots.
+  sensor-worker:
+    build:
+      context: ..
+      dockerfile: SENSE/docker/sensor_worker.Dockerfile
+    image: sense-sensor-worker:local
+    container_name: sense-sensor-worker
+    restart: unless-stopped
+    user: "${PACE_UID:-1000}:${PACE_GID:-1000}"
+    group_add:
+      - "${PACE_I2C_GID:-988}"
+      - "${PACE_AUDIO_GID:-29}"
+    devices:
+      - /dev/i2c-1:/dev/i2c-1
+      - /dev/snd:/dev/snd
+    environment:
+      PACE_REDIS_HOST: pace-redis
+      PMSA_I2C_BUS: "1"
+      SENSE_MIC_DEVICE: "${SENSE_MIC_DEVICE:-USB}"
+    depends_on:
+      - pace-redis
+    networks:
+      - sense-net
+
+  # Persists queued sensor snapshots to PostgreSQL while recording is on.
+  sensor-db-writer:
+    build:
+      context: ..
+      dockerfile: Dockerfile.sense
+    image: sense-pace-web:local
+    container_name: sense-sensor-db-writer
+    restart: unless-stopped
+    command: ["python", "manage.py", "save_sensor_data"]
+    env_file:
+      - ./config/pace.env
+    depends_on:
+      pace-db:
+        condition: service_healthy
+      pace-redis:
+        condition: service_started
+    networks:
+      - sense-net
+
   ntp:
     build:
       context: .

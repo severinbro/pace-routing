@@ -48,6 +48,7 @@ pace-routing/SENSE/
 │   ├── generate_certs.sh     # Helper script for TLS certificates
 │   ├── certs/                # TLS certificates (server.crt, server.key)
 │   └── upload.token          # Shared Bearer token (0600)
+├── sensor_worker/            # Worker requirements (code: ../sensor_manager.py)
 ├── docker/
 │   ├── receiver.Dockerfile
 │   ├── dashboard.Dockerfile
@@ -275,11 +276,39 @@ HALO preflight requires two cameras, a BNO085 IMU, a BH1750 light sensor,
 synchronized time, 5 V power, and at least 5 GiB available. The thermal
 camera is checked but optional: recording starts without it. Recording
 ends gracefully after at most 30 minutes or when free space reaches 4 GiB.
-SENSE web views can still run without the legacy SENSE sensor hardware.
-The SENSE Compose stack does not include the legacy sensor worker or the
-database writer. Keep `SENSE_HARDWARE_AVAILABLE=false` unless both are
-configured. The Controller shows recording as unavailable in that case.
-Saved readings, surveys, and exports are still available.
+### Environmental sensors
+
+`sensor-worker` (`sensor_manager.py`) reads the I²C sensors on bus 1 and the
+USB microphone once per loop and publishes the latest snapshot to Redis.
+`sensor-db-writer` (`manage.py save_sensor_data`) stores the queued
+5-second snapshots in PostgreSQL while recording is switched on in the
+SENSE Controller. Enable I²C in `/boot/firmware/config.txt` and reboot:
+
+```ini
+[all]
+dtparam=i2c_arm=on
+dtoverlay=i2c3-pi5,pins_22_23
+```
+
+| Pi pin | Use | Devices |
+|---|---|---|
+| 1 / 3 / 5 / 9 | 3.3 V, SDA1, SCL1, GND | Qwiic chain: SHT45 `0x44`, BNO085 `0x4A`, BME280 `0x77`, ENS160 `0x53`, LIS3DH `0x19`, PMSA003I `0x12`, SAM-M10Q `0x42` |
+| 17 / 15 / 16 / 20 / 25 | 3.3 V, SDA3, SCL3, GND, ADDR→GND | BH1750 light dome `0x23` (bus 3) |
+
+Power the PMSA003I with 3.3 V through the Qwiic chain. Its Adafruit
+breakout pulls SDA/SCL up to VIN, so 5 V on VIN would put 5 V on the Pi's
+GPIO; the on-board boost converter still supplies the fan with 5 V. Check
+the buses with `sudo i2cdetect -y 1` and `sudo i2cdetect -y 3`. A device
+that holds SDA or SCL low hides every sensor on its bus (the kernel logs
+`lost arbitration`).
+
+The microphone is the first ALSA input whose name contains
+`SENSE_MIC_DEVICE` (default `USB`); the Pi 5's default card is an HDMI
+output without capture. Set `PACE_I2C_GID` and `PACE_AUDIO_GID` in `.env`
+to the host's `i2c` and `audio` group IDs (`getent group i2c audio`), and
+`SENSE_HARDWARE_AVAILABLE=true` in `config/pace.env`. With it set to
+`false`, the Controller shows recording as unavailable; saved readings,
+surveys, and exports stay available.
 
 The offline map reads a finalized archive at `data/maps/offline.mbtiles`
 inside the configured SENSE data directory. Build replacements in the

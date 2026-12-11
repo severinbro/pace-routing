@@ -100,7 +100,7 @@ Gunicorn (web:8000, 4 workers × 2 threads)  ── Django app
 
 sensor_manager.py (pace_worker)
         │  polls I2C bus 1 (BME280, ENS160, LIS3DH, SAM-M10Q GNSS)
-        │  polls I2C bus 2 (PMSA003I particulate matter)
+        │  polls the PMSA003I particulate sensor on bus 1 (3.3 V)
         │  samples USB microphone (noise dB)
         │  reads phone GNSS from Redis ('gnss_phone')
         ▼
@@ -126,14 +126,14 @@ save_sensor_data command (pace_db_writer)  →  PostgreSQL sensor tables
 
 ## Sensor hardware
 
-The `sensor_worker` container polls the following sensors. The Pi 5's I2C bus 1 and bus 2 plus the USB microphone are passed into the container via device mappings in `docker-compose.yml`.
+The `sensor_worker` container polls the following sensors. The Pi 5's I2C bus 1 and the USB microphone are passed into the container via device mappings. The PMSA003I runs on 3.3 V in the Qwiic chain on bus 1; see [SENSE/README.md](SENSE/README.md#environmental-sensors) for the wiring.
 
 | Sensor | Bus | Measures | Django model |
 |--------|-----|----------|--------------|
 | PiicoDev BME280 | I2C bus 1 | Temperature, humidity, pressure | `AtmosphericMeasurement` |
 | PiicoDev ENS160 | I2C bus 1 | AQI, TVOC, eCO2 | `AirQualityMeasurement` |
 | PiicoDev LIS3DH | I2C bus 1 | Acceleration X/Y/Z, angles | `AccelerometerMeasurement` |
-| PMSA003I | I2C bus 2 | PM1.0, PM2.5, PM10 | `ParticulateMeasurement` |
+| PMSA003I | I2C bus 1 (3.3 V) | PM1.0, PM2.5, PM10 | `ParticulateMeasurement` |
 | SAM-M10Q GNSS | I2C bus 1 | Latitude, longitude, altitude, satellites | `GNSSSensorMeasurement` |
 | USB microphone | `/dev/snd` | Noise level (dB) | `NoiseMeasurement` |
 | Admin smartphone | Browser API | Latitude, longitude, altitude, accuracy | `GNSSPhoneMeasurement` |
@@ -190,18 +190,17 @@ On submission, the current phone GNSS fix is read from Redis and saved as a `GNS
 
 ### 1. Hardware & OS configuration
 
-The Pi 5 needs both I2C buses enabled and the USB power limit unlocked (for the BrosTrend Wi-Fi adapter and USB microphone).
+The Pi 5 needs I2C bus 1 enabled and the USB power limit unlocked (for the BrosTrend Wi-Fi adapter and USB microphone).
 
 1. Open the boot configuration file:
 ```bash
 sudo nano /boot/firmware/config.txt
 ```
 
-2. Find the optional hardware interfaces section and ensure both I2C lines are active:
+2. Find the optional hardware interfaces section and enable I2C bus 1:
 ```ini
 # Uncomment some or all of these to enable the optional hardware interfaces
 dtparam=i2c_arm=on
-dtoverlay=i2c2,baudrate=100000
 ```
 
 3. Scroll to the very bottom and add the USB power override under the `[all]` tag:
