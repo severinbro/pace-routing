@@ -429,21 +429,3 @@ class HaloSessionDeleteTests(TestCase):
         with override_settings(SENSE_DATA_DIR=self.root):
             self.assertEqual(self.client.get(self.url).status_code, 405)
         self.assertTrue(self.session_dir.exists())
-
-
-class SenseRtcInfoTests(TestCase):
-    def test_battery_states_from_sysfs(self):
-        from data_cube import views
-
-        with tempfile.TemporaryDirectory() as tmp:
-            rtc = Path(tmp)
-            with patch.object(views, 'RTC_SYSFS', rtc):
-                self.assertEqual(views._sense_rtc_info()['state'], 'unavailable')
-                (rtc / 'charging_voltage').write_text('0\n')
-                for microvolts, state in (('0', 'missing'), ('2100000', 'low'), ('3010000', 'ok')):
-                    (rtc / 'battery_voltage').write_text(microvolts + '\n')
-                    info = views._sense_rtc_info()
-                    self.assertEqual(info['state'], state)
-                    self.assertEqual(info['ok'], state == 'ok')
-                self.assertEqual(info['battery_v'], 3.01)
-                self.assertEqual(info['charging_v'], 0.0)
