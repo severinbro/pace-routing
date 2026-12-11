@@ -1,23 +1,28 @@
 import os
+import signal
 import time
 import sys
 import json
 import redis
 import numpy as np
 import sounddevice as sd
-from smbus2 import SMBus
+from smbus2 import SMBus, i2c_msg
 
 # PiicoDev Modules
 from PiicoDev_BME280 import PiicoDev_BME280
 from PiicoDev_ENS160 import PiicoDev_ENS160
 from PiicoDev_LIS3DH import PiicoDev_LIS3DH
-from PiicoDev_Unified import sleep_ms
 
 # --- Initialization ---
 print("----- Initialization -----")
 
 PMSA_ADDR = 0x12
 GPS_ADDR = 0x42
+SHT45_ADDR = 0x44
+SHT45_MEASURE_HIGH_PRECISION = 0xFD
+# Docker restarts the worker after a failed start; wait a little first so a
+# missing sensor does not turn into a tight restart loop.
+INIT_RETRY_DELAY_SECONDS = 5
 BYTES_AVAIL_REG = 0xFD
 DATA_STREAM_REG = 0xFF
 
@@ -29,23 +34,36 @@ except Exception as e:
     print(f"Redis Connection Error: {e}")
     sys.exit(1)
 
-# 2. Init Bus 1 for PiicoDev & SAM-M10Q GNSS (all on 3.3V)
+# 2. Init Bus 1 for PiicoDev & SAM-M10Q GNSS (all on 3.3V).
+# BME280, ENS160 and LIS3DH are required: without them the loop cannot build a
+# snapshot, so exit and let Docker restart the worker.
 try:
     # The PiicoDev library defaults to Bus 1 internally
     atmo = PiicoDev_BME280()
     air = PiicoDev_ENS160()
     motion = PiicoDev_LIS3DH()
-    motion.range = 2 
-    print("I2C Bus 1 (PiicoDev Sensors & GNSS Sensor) Initialized.")
+    motion.range = 2
+    print("I2C Bus 1 (PiicoDev Sensors) Initialized.")
 except Exception as e:
-    print(f"I2C Bus 1 Error: {e}")
+    print(f"I2C Bus 1 Error: {e}. Retrying in {INIT_RETRY_DELAY_SECONDS}s via restart.")
+    time.sleep(INIT_RETRY_DELAY_SECONDS)
+    sys.exit(1)
 
 try:
     gnss_bus = SMBus(1)
     print("I2C Bus 1 (SAM-M10Q GNSS) Initialized.")
 except Exception as e:
     print(f"I2C Bus 1 (GNSS) Error: {e}")
-    
+
+# 2b. SHT45 (temperature & humidity) on bus 1. The BME280 then only supplies
+# pressure; it falls back to the BME280 for T/RH while the SHT45 fails.
+try:
+    sht_bus = SMBus(1)
+    print("I2C Bus 1 (SHT45) Initialized.")
+except Exception as e:
+    sht_bus = None
+    print(f"I2C Bus 1 (SHT45) Error: {e}")
+
 # 3. Init the bus for the PMSA003I. It runs on 3.3 V in the Qwiic chain on bus 1:
 # the Adafruit breakout pulls SDA/SCL up to VIN, so 5 V on VIN would put 5 V on
 # the Pi's GPIO. Its on-board boost converter still feeds the fan with 5 V.
@@ -80,6 +98,40 @@ gps_sensor = { "lat": 0.0, "lon": 0.0, "alt": 0.0, "sats": 0 }
 GNSS_STALE_SECONDS = 30  # If no phone fix in 30s, consider phone GNSS lost
 
 # --- Helper Functions ---
+def sht4x_crc8(data):
+    """CRC-8 of the SHT4x: polynomial 0x31, init 0xFF, no reflection, final
+    XOR 0x00 (Sensirion SHT4x datasheet, checksum calculation;
+    example from the datasheet: CRC(0xBE, 0xEF) = 0x92)."""
+    crc = 0xFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x31) & 0xFF if crc & 0x80 else (crc << 1) & 0xFF
+    return crc
+
+def read_sht45():
+    """Reads temperature (°C) and relative humidity (%) from the SHT45.
+
+    Follows the Sensirion SHT4x datasheet: command 0xFD measures T and RH with
+    high precision; the 6-byte answer is T MSB, T LSB, CRC, RH MSB, RH LSB,
+    CRC. Conversion ("conversion of signal output"):
+        T  = -45 + 175 * S_T  / (2^16 - 1)
+        RH =  -6 + 125 * S_RH / (2^16 - 1), cropped to 0..100 %
+    """
+    sht_bus.i2c_rdwr(i2c_msg.write(SHT45_ADDR, [SHT45_MEASURE_HIGH_PRECISION]))
+    # Wait longer than the datasheet's maximum high-precision measurement time.
+    time.sleep(0.01)
+    answer = i2c_msg.read(SHT45_ADDR, 6)
+    sht_bus.i2c_rdwr(answer)
+    raw = list(answer)
+    if sht4x_crc8(raw[0:2]) != raw[2] or sht4x_crc8(raw[3:5]) != raw[5]:
+        raise ValueError("SHT45 CRC mismatch")
+    t_ticks = (raw[0] << 8) | raw[1]
+    rh_ticks = (raw[3] << 8) | raw[4]
+    temp_c = -45 + 175 * t_ticks / 65535
+    rh = min(max(-6 + 125 * rh_ticks / 65535, 0.0), 100.0)
+    return temp_c, rh
+
 def get_pm_data():
     """Reads PM1.0, PM2.5, and PM10 from the PMSA003I."""
     try:
@@ -195,6 +247,18 @@ def update_gps_sensor():
         print(f"GPS read error (I2C/sensor): {e}")
 
 # --- Main Loop ---
+# Stop between two loop iterations on SIGTERM (docker stop) instead of being
+# killed mid-transfer: an interrupted I2C transaction can leave a sensor
+# holding SDA low, which blocks the whole bus until it is recovered.
+running = True
+
+def request_stop(signum, frame):
+    global running
+    running = False
+
+signal.signal(signal.SIGTERM, request_stop)
+signal.signal(signal.SIGINT, request_stop)
+
 print("Pace Sensor Worker Running...")
 
 loop_count = 0
@@ -203,15 +267,32 @@ loop_count = 0
 pm_samples = {"pm1": [], "pm25": [], "pm10": []}
 noise_samples = []
 
-while True:
+sht_error_logged = False
+
+while running:
     try:
         # 1. Update GNSS State (both sources)
         update_gps_phone()
         update_gps_sensor()
         
         # 2. Collect Sensor Data
-        tempC, presPa, humRH = atmo.values()
+        # BME280: pressure (and T/RH fallback). SHT45: temperature & humidity.
+        bmeTempC, presPa, bmeHumRH = atmo.values()
         preshPa = presPa / 100
+        try:
+            if sht_bus is None:
+                raise OSError("bus not open")
+            tempC, humRH = read_sht45()
+            th_sensor = "SHT45"
+            if sht_error_logged:
+                print("SHT45 reading again.")
+                sht_error_logged = False
+        except Exception as e:
+            tempC, humRH = bmeTempC, bmeHumRH
+            th_sensor = "BME280"
+            if not sht_error_logged:
+                print(f"SHT45 read error: {e}. Using BME280 for T/RH.")
+                sht_error_logged = True
         
         # Air Quality (ENS160)
         aqi_val = air.aqi.value
@@ -251,6 +332,7 @@ while True:
             "tempC": round(tempC, 2),
             "preshPa": round(preshPa, 2),
             "humRH": round(humRH, 2),
+            "th_sensor": th_sensor,
             "aqi": aqi_val,
             "tvoc": tvoc_val,
             "eco2": eco2_val,
@@ -291,7 +373,7 @@ while True:
             timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
             print(f"[{timestamp}] Phone: {gps_phone['lat']:.5f}, {gps_phone['lon']:.5f}, Acc ±{gps_phone['accuracy']:.1f}m | "
                   f"Sensor: {gps_sensor['lat']:.5f}, {gps_sensor['lon']:.5f}, Sats {gps_sensor['sats']} | "
-                  f"Temp: {tempC:.1f}°C | Humidity: {humRH:.1f}% | AQI: {aqi_val} | eCO2: {eco2_val}ppm | "
+                  f"Temp: {tempC:.1f}°C | Humidity: {humRH:.1f}% ({th_sensor}) | Pressure: {preshPa:.1f}hPa | AQI: {aqi_val} | eCO2: {eco2_val}ppm | "
                   f"TVOC: {tvoc_val}ppb | PM2.5(avg): {avg_pm25}µg/m³ | Noise(avg): {avg_noise}dB")
         else:
             print("...")
@@ -302,3 +384,5 @@ while True:
     # Increment the loop counter and wait for the next cycle
     loop_count += 1
     time.sleep(1)
+
+print("Pace Sensor Worker stopped.")

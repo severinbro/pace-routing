@@ -387,9 +387,9 @@ def _sense_reading_tables():
         {
             'key': 'atmosphere',
             'label': 'Atmosphere',
-            'columns': ['ID', 'Timestamp', 'Temperature (°C)', 'Humidity (%)', 'Pressure (hPa)'],
+            'columns': ['ID', 'Timestamp', 'Temperature (°C)', 'Humidity (%)', 'T/RH sensor', 'Pressure (hPa)'],
             'rows': list(AtmosphericMeasurement.objects.order_by('-id')[:200].values_list(
-                'id', 'timestamp', 'temperature', 'humidity', 'pressure'
+                'id', 'timestamp', 'temperature', 'humidity', 'temp_humidity_sensor', 'pressure'
             )),
         },
         {

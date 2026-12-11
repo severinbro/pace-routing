@@ -52,7 +52,8 @@ class Command(BaseCommand):
                 AtmosphericMeasurement.objects.create(
                     temperature=data.get('tempC'),
                     pressure=data.get('preshPa'),
-                    humidity=data.get('humRH')
+                    humidity=data.get('humRH'),
+                    temp_humidity_sensor=data.get('th_sensor') or '',
                 )
 
                 # 3. Save Accelerometer (Unpacking the arrays)

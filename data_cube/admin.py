@@ -28,7 +28,7 @@ class GNSSSensorMeasurementAdmin(admin.ModelAdmin):
 
 @admin.register(AtmosphericMeasurement)
 class AtmosphericMeasurementAdmin(admin.ModelAdmin):
-    list_display = ('id', 'timestamp', 'temperature', 'humidity', 'pressure')
+    list_display = ('id', 'timestamp', 'temperature', 'humidity', 'temp_humidity_sensor', 'pressure')
     ordering = ('-id',)
 
 

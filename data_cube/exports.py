@@ -208,7 +208,7 @@ def build_sensor_dataframe(start=None, end=None):
         range_filters['timestamp__lte'] = end_dt
 
     joins = [
-        (AtmosphericMeasurement, ['temperature', 'humidity', 'pressure'], None),
+        (AtmosphericMeasurement, ['temperature', 'humidity', 'temp_humidity_sensor', 'pressure'], None),
         (AccelerometerMeasurement, ['accX', 'accY', 'accZ', 'angleX', 'angleY', 'angleZ'], None),
         (AirQualityMeasurement, ['aqi', 'tvoc', 'eco2'], None),
         (ParticulateMeasurement, ['pm1', 'pm25', 'pm10'], None),

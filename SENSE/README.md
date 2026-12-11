@@ -302,6 +302,16 @@ the buses with `sudo i2cdetect -y 1` and `sudo i2cdetect -y 3`. A device
 that holds SDA or SCL low hides every sensor on its bus (the kernel logs
 `lost arbitration`).
 
+The SHT45 measures temperature and humidity; the BME280 only supplies
+pressure. The worker reads the SHT45 as the Sensirion SHT4x datasheet
+specifies (command `0xFD`, CRC-checked answer). While the SHT45 fails, it
+falls back to the BME280 for temperature and humidity. Each saved
+`AtmosphericMeasurement` records the source in `temp_humidity_sensor`
+(`SHT45` or `BME280`; empty for rows recorded before the SHT45 was fitted).
+On `docker stop` the worker finishes its current reading before it exits,
+so no I²C transfer is cut off. It exits on start if the BME280, ENS160 or
+LIS3DH cannot be reached, and Docker restarts it.
+
 The microphone is the first ALSA input whose name contains
 `SENSE_MIC_DEVICE` (default `USB`); the Pi 5's default card is an HDMI
 output without capture. Set `PACE_I2C_GID` and `PACE_AUDIO_GID` in `.env`
