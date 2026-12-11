@@ -39,7 +39,7 @@ verified v1 session archives after extraction. See the [HALO transfer guide](../
 
 ```text
 pace-routing/SENSE/
-├── compose.yaml              # Docker Compose (Nginx, Receiver, Dashboard, PACE web, DB, Redis, NTP)
+├── compose.yaml              # Docker Compose (Nginx, Receiver, Dashboard, PACE web, DB, Redis, sensor worker + DB writer, NTP)
 ├── .env.example              # Template for ports, UIDs, and paths
 ├── 3d_print_files/           # SENSE enclosure and mounts (STL/Blender)
 ├── config/
@@ -48,10 +48,10 @@ pace-routing/SENSE/
 │   ├── generate_certs.sh     # Helper script for TLS certificates
 │   ├── certs/                # TLS certificates (server.crt, server.key)
 │   └── upload.token          # Shared Bearer token (0600)
-├── sensor_worker/            # Worker requirements (code: ../sensor_manager.py)
 ├── docker/
 │   ├── receiver.Dockerfile
 │   ├── dashboard.Dockerfile
+│   ├── sensor_worker.Dockerfile  # ../sensor_manager.py + ../requirements-sensor.txt
 │   └── ntp.Dockerfile
 ├── dashboard/                 # Internal HALO control and transfer reconciliation
 ├── receiver/

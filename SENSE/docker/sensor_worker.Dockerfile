@@ -10,7 +10,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY SENSE/sensor_worker/requirements.txt /app/requirements.txt
+COPY requirements-sensor.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
 COPY sensor_manager.py /app/sensor_manager.py
