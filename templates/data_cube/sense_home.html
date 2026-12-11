@@ -189,6 +189,7 @@
 
       const ts = data.time_sync || {};
       const pwr = data.power || {};
+      const rtc = data.rtc || {};
       const campaign = data.campaign || {};
 
       let ntpTone = 'secondary', ntpBadge = 'Unavailable', ntpDetail = 'NTP status unavailable';
@@ -203,6 +204,25 @@
         ntpTone = 'warning';
         ntpBadge = 'Unsynced';
         ntpDetail = ts.server ? ('Waiting for NTP (' + ts.server + ')') : 'Offline / no upstream UTC NTP';
+        if (rtc.state === 'missing' || rtc.state === 'low') {
+          ntpTone = 'danger';
+          ntpDetail = 'Clock may be days behind after a power loss (no RTC battery); eduroam then rejects its server certificate. Set the time on SENSE, then reconnect eduroam.';
+        }
+      }
+
+      let rtcTone = 'secondary', rtcBadge = 'Unavailable', rtcDetail = 'RTC status unavailable';
+      if (rtc.state === 'ok') {
+        rtcTone = 'success';
+        rtcBadge = Number(rtc.battery_v).toFixed(2) + ' V';
+        rtcDetail = rtc.charging_v ? ('Charging at ' + Number(rtc.charging_v).toFixed(1) + ' V') : 'Clock keeps running without power';
+      } else if (rtc.state === 'low') {
+        rtcTone = 'warning';
+        rtcBadge = Number(rtc.battery_v).toFixed(2) + ' V';
+        rtcDetail = 'Battery low; the clock may stop when power is removed';
+      } else if (rtc.state === 'missing') {
+        rtcTone = 'warning';
+        rtcBadge = 'No battery';
+        rtcDetail = 'Clock stops when power is removed; fit the RTC battery on J5';
       }
 
       let pwrTone = 'secondary', pwrBadge = 'Unavailable', pwrDetail = pwr.detail || 'PMIC status unavailable';
@@ -231,6 +251,13 @@
           tone: ntpTone,
           badge: ntpBadge,
           detail: ntpDetail,
+        },
+        {
+          icon: 'bi-battery-half',
+          label: 'RTC battery',
+          tone: rtcTone,
+          badge: rtcBadge,
+          detail: rtcDetail,
         },
         {
           icon: 'bi-lightning-charge',

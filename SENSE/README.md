@@ -155,6 +155,45 @@ sudo install -m 755 config/90-pace-halo-ssh /etc/NetworkManager/dispatcher.d/90-
 sudo env CONNECTION_ID=PACE /etc/NetworkManager/dispatcher.d/90-pace-halo-ssh wlan1 up
 ```
 
+### Clock, RTC battery and eduroam
+
+SENSE joins eduroam with easyroam (EAP-TLS) and checks the server
+certificate of `easyroam.eduroam.de`. The Pi 5 has a real-time clock, but
+without a backup battery it stops as soon as power is removed. SENSE then
+boots with the last time `systemd-timesyncd` saved. If the eduroam server
+certificate was renewed while SENSE was off, it looks "not yet valid", the
+login fails, and SENSE gets no internet and therefore no NTP time. PACE Wi-Fi
+has no internet either, because it shares SENSE's uplink. The log shows:
+
+```text
+TLS: Certificate verification failed, error 9 (certificate is not yet valid) depth 0 for '/CN=easyroam.eduroam.de'
+```
+
+To recover, set the current time on SENSE (from a phone clock), then
+reconnect. `systemd-timesyncd` corrects the clock once SENSE is online.
+
+```bash
+sudo date -s "YYYY-MM-DD HH:MM:00"
+sudo nmcli connection up eduroam
+journalctl -u wpa_supplicant -b --no-pager | grep -i certificate | tail
+```
+
+The permanent fix is the official rechargeable Raspberry Pi RTC battery on
+the J5 (BAT) connector, with trickle charging enabled in
+`/boot/firmware/config.txt`:
+
+```ini
+[all]
+dtparam=rtc_bbat_vchg=3000000
+```
+
+Use only the rechargeable cell; do not charge a non-rechargeable battery.
+Power SENSE off before fitting the battery. The SENSE Controller shows the
+battery voltage under **RTC battery**. On the host, check
+`cat /sys/class/rtc/rtc0/battery_voltage` (microvolts; `0` means no battery)
+and `cat /sys/class/rtc/rtc0/charging_voltage` (`3000000` when charging is on).
+To confirm, remove power for a few minutes and compare the clock after boot.
+
 ### Step 2: Create TLS certificates and the shared upload token
 
 Use the supplied certificate helper.

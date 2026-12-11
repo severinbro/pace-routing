@@ -760,6 +760,45 @@ def _sense_power_info() -> dict:
     }
 
 
+RTC_SYSFS = Path('/sys/class/rtc/rtc0')
+# Pi 5 rpi-rtc reports microvolts. The official rechargeable RTC battery is
+# nominally 3 V; below RTC_BATTERY_PRESENT_V we treat the J5 connector as empty
+# and below RTC_BATTERY_LOW_V as a cell that may not keep the clock running.
+RTC_BATTERY_PRESENT_V = 1.0
+RTC_BATTERY_LOW_V = 2.5
+
+
+def _sense_rtc_info() -> dict:
+    """Read the Pi 5 RTC backup battery voltage and charging setting from sysfs.
+
+    Without a battery the RTC stops when power is removed. SENSE then boots with
+    the last saved time, and eduroam (EAP-TLS) rejects a server certificate that
+    was issued after that time ("certificate is not yet valid").
+    """
+    def read_volts(name):
+        try:
+            return int((RTC_SYSFS / name).read_text().strip()) / 1_000_000
+        except (OSError, ValueError):
+            return None
+
+    battery_v = read_volts('battery_voltage')
+    charging_v = read_volts('charging_voltage')
+    if battery_v is None:
+        return {'ok': None, 'state': 'unavailable', 'battery_v': None, 'charging_v': charging_v}
+    if battery_v < RTC_BATTERY_PRESENT_V:
+        state = 'missing'
+    elif battery_v < RTC_BATTERY_LOW_V:
+        state = 'low'
+    else:
+        state = 'ok'
+    return {
+        'ok': state == 'ok',
+        'state': state,
+        'battery_v': round(battery_v, 2),
+        'charging_v': round(charging_v, 2) if charging_v is not None else None,
+    }
+
+
 @staff_member_required(login_url='admin_login')
 def sense_system_status(request):
     """Returns SENSE collection status and live CPU/RAM/Storage metrics."""
@@ -776,6 +815,7 @@ def sense_system_status(request):
         'system': _sense_system_metrics(),
         'time_sync': _sense_time_sync(),
         'power': _sense_power_info(),
+        'rtc': _sense_rtc_info(),
         'mbtiles_available': Path(settings.OFFLINE_MBTILES_PATH).is_file(),
     })
 
