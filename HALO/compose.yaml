@@ -80,6 +80,8 @@ services:
       - ./capture/bin:/app/capture/bin:ro
       - ./config/halo-upload.token:/run/secrets/halo-upload-token:ro
       - ./config/sense-server.crt:/run/secrets/sense-ca.crt:ro
+      # Local handoff (SENSE_HANDOFF=local): SENSE's data directory on this Pi.
+      - ${SENSE_DATA_DIR:-../SENSE/data}:/sense-data
     environment:
       HOME: /tmp
     depends_on:

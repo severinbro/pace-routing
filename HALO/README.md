@@ -10,9 +10,10 @@ On the SENSE-HALO Controller (`/sense/`), staff can switch the camera mode betwe
 SENSE and HALO now run on one Raspberry Pi 5, the SENSE Pi with its NVMe SSD.
 This `HALO/` stack runs there next to the SENSE stack; the separate HALO Pi is
 no longer used. The cameras, the BNO085 (bus 1) and the BH1750 (bus 3) are
-connected to the SENSE Pi. Until the two stacks are joined, they keep their
-interfaces: the SENSE dashboard controls HALO over SSH, and the uploader
-sends sessions over HTTPS, both to SENSE's own PACE address `10.42.10.1`.
+connected to the SENSE Pi. The uploader hands finished sessions over locally
+(`SENSE_HANDOFF=local`, see [Transfer to SENSE](#transfer-to-sense)). Until
+the control path is joined too, the SENSE dashboard controls HALO over SSH at
+SENSE's own PACE address `10.42.10.1`.
 
 One-time setup on SENSE, from this `HALO/` directory (local files only;
 none of them belongs in Git):
@@ -20,6 +21,7 @@ none of them belongs in Git):
 ```bash
 cp .env.example .env                       # check the group IDs
 cp config/capture.env.example config/capture.env
+# Only for SENSE_HANDOFF=https:
 install -m 600 ../SENSE/config/upload.token config/halo-upload.token
 install -m 644 ../SENSE/config/certs/server.crt config/sense-server.crt
 sudo install -m 644 config/99-halo-redis.conf /etc/sysctl.d/
@@ -337,6 +339,23 @@ extracting, or uploading are refused. The SSH forced command allows the
 `data/incoming/` and `data/metrics/` writable for it.
 
 ## Transfer to SENSE
+
+On the merged SENSE-HALO unit, set `SENSE_HANDOFF=local` in
+`config/capture.env`. The uploader then copies the same files the HTTPS
+transport would send into SENSE's data directory (`SENSE_DATA_DIR`, default
+`../SENSE/data`, mounted at `/sense-data`): first into
+`staging/.<SESSION_ID>.handoff/`, then it writes `SHA256SUMS`, checks every
+copied file against it, writes the `.transfer_complete` receipt and renames
+the folder into `incoming/<SESSION_ID>/`. A failed check leaves nothing in
+`incoming/`, and the session stays pending for a retry. No TAR, TLS or
+upload token is involved, and each session is copied only once. The receipt's
+`archive_sha256` is the SHA-256 of `SHA256SUMS`, so SENSE's verification and
+HALO's cleanup work as with the HTTPS transport. Progress appears in
+`metrics/<SESSION_ID>.json` and on the Controller as **Session handoff**. The
+uploader refuses the handoff when SENSE would keep less than 2 GiB free.
+
+With `SENSE_HANDOFF=https` (the default, for separate HALO and SENSE Pis),
+the transport works as follows.
 
 After extraction finishes, HALO marks the session `.transfer_pending`. The
 uploader scans for those sessions and sends each once over HTTPS to the SENSE

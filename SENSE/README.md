@@ -1,8 +1,9 @@
 # SENSE — Processing and receiving platform
 
 SENSE runs the shared PACE web app and receives HALO recordings. On the merged
-SENSE-HALO unit both run on this Pi; the HALO stack hands each session over as
-a verified v1 session archive after extraction. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
+SENSE-HALO unit both run on this Pi; the HALO stack copies each session after
+extraction straight into `data/incoming/` (local handoff). Separate HALO Pis
+send verified v1 session archives to the receiver instead. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
 
 ## 1. Architecture
 
