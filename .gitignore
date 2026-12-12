@@ -5,9 +5,8 @@ examples
 Cooking_Recipe.md
 output_files_debug
 
-# Runtime data, certificates & collected static assets
+# Runtime data & collected static assets (includes AMBIT/data/)
 data/
-nginx/certs/
 staticfiles/
 
 # Python, virtual environments, editor & OS files
@@ -33,18 +32,12 @@ Thumbs.db
 *.pem
 *.crt
 
-# SENSE & HALO deployment secrets and runtime data
-SENSE/.env
-SENSE/config/upload.token
-SENSE/config/certs/
-SENSE/config/dashboard-auth.json
-SENSE/config/halo-dashboard-key*
-SENSE/config/halo-known-hosts*
-SENSE/config/dashboard-internal.token
-SENSE/config/pace.env
-SENSE/data/
-HALO/.env
-HALO/config/capture.env
-HALO/config/halo-upload.token
-HALO/config/sense-server.crt
-HALO/data/
+# AMBIT deployment secrets (local files on the Pi only)
+AMBIT/config/certs/
+AMBIT/config/pace.env
+AMBIT/config/capture.env
+AMBIT/config/dashboard-internal.token
+
+# Leftovers of the former SENSE/ and HALO/ layout on the Pi (keys, tokens)
+/SENSE/
+/HALO/

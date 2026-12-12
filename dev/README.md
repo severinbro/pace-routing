@@ -4,15 +4,15 @@ Use this environment to work on the dashboard pages without the AMBIT Pi.
 It needs only Docker (on Windows, Docker Desktop).
 
 Most of the stack is the real code. Only the hardware is simulated: the
-sensors, the Pi host tools, and the HALO controller.
+sensors, the Pi host tools, and the camera hardware.
 
 | Part | Real or simulated |
 |---|---|
 | Django (`data_cube`, templates, static files), PostgreSQL, Redis, `save_sensor_data` | Real; Django runs as the auto-reloading development server |
-| SENSE dashboard service (`SENSE/dashboard/server.py`), control socket protocol (`HALO/control/socket_command.py`) | Real |
-| HALO controller (`HALO/control/controller.py`): status, sessions, telemetry, export, delete, cleanup | Real code; its hardware calls are simulated |
-| Local handoff to SENSE (`HALO/capture/bin/upload_sessions.py`) | Real |
-| Environmental sensors (`sensor_manager.py`) | Simulated: `dev/mock/sensors.py` |
+| AMBIT dashboard service (`AMBIT/dashboard/server.py`), control socket protocol (`AMBIT/cameras/control/socket_command.py`) | Real |
+| Camera controller (`AMBIT/cameras/control/controller.py`): status, sessions, telemetry, export, delete, cleanup | Real code; its hardware calls are simulated (`dev/mock/camera_controller.py`) |
+| Session handoff (`AMBIT/cameras/bin/upload_sessions.py`) | Real |
+| Environmental sensors (`AMBIT/sensors/sensor_manager.py`) | Simulated: `dev/mock/sensors.py` |
 | Cameras, BNO085, BH1750, P2 Pro, `vcgencmd`, NTP, power off, reboot | Simulated: `dev/mock/` |
 
 ## Start
@@ -34,9 +34,9 @@ take a few seconds.
 
 - **Templates and static files:** changes appear on the next page load.
 - **Django Python code:** the development server restarts automatically.
-- **SENSE dashboard service** (`SENSE/dashboard/server.py`): restart it with
+- **AMBIT dashboard service** (`AMBIT/dashboard/server.py`): restart it with
   `docker compose -f dev/compose.yaml restart dashboard`.
-- **Simulated HALO controller:** runs once per request, so changes apply
+- **Camera controller** (real and simulated part): runs once per request, so changes apply
   immediately.
 
 ## What happens during a recording
@@ -52,15 +52,15 @@ the Pi:
 
 1. **extracting**, for about 6 seconds;
 2. **uploading**, about 4 seconds later: the real local handoff copies the
-   session into SENSE's data directory;
+   session from `data/cameras/` into `data/incoming/`, as on the Pi;
 3. **transferred**;
 4. within 60 seconds, the dashboard service verifies the copy and runs the
-   real cleanup, which deletes the video and frames on the HALO side.
+   real cleanup, which deletes the camera session's video and frames.
 
 With **Keep raw videos** switched on, the session stays **local_only**.
 
-Two example sessions are created on the first start: one already handed over
-to SENSE and one local-only.
+Two example sessions are created on the first start: one already handed off
+and one local-only.
 
 Images and videos are placeholders:
 
@@ -76,12 +76,12 @@ page shows the change. No restart is needed.
 
 | Key | Effect |
 |---|---|
-| `ext5v_volts`, `throttled` | 5 V input and throttling flags for the SENSE and HALO power checks (for example `4.7` or `"0x50005"`) |
+| `ext5v_volts`, `throttled` | 5 V input and throttling flags for the power checks (for example `4.7` or `"0x50005"`) |
 | `ntp_synced` | Time sync check |
 | `sensors_online` | `false` stops the simulated sensor worker |
 | `failed_sensors` | Sensors that do not answer, from `sht45` (BME280 then measures T/RH), `bme280`, `ens160`, `pmsa003i`, `gnss`, `mic`. A failed `bme280` or `ens160` stops the whole snapshot, as on the Pi |
 | `gnss_fix` | `false` removes the GNSS fix |
-| `halo_online` | `false`: the HALO controller does not answer |
+| `halo_online` | `false`: the camera controller does not answer |
 | `cameras` | Number of detected stereo cameras (0–2) |
 | `imu`, `light`, `thermal` | BNO085, BH1750, P2 Pro detected or not |
 

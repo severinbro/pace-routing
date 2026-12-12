@@ -1,0 +1,16 @@
+# Camera controller socket for the AMBIT dashboard service.
+# Install: see AMBIT/README.md (replace @USER@ and @REPO@ while copying).
+[Unit]
+Description=AMBIT camera controller socket
+
+[Socket]
+ListenStream=/run/ambit-control/control.sock
+SocketUser=@USER@
+SocketGroup=@USER@
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulated SENSE sensor worker for the local test environment.
+"""Simulated AMBIT sensor worker for the local test environment.
 
 Publishes the same Redis keys as sensor_manager.py: the latest snapshot in
 ``sensor_measurements`` every second and a 5-second average on
@@ -70,7 +70,7 @@ def snapshot(now, s):
 
 def main():
     r = redis.Redis(host=os.environ.get('PACE_REDIS_HOST', 'redis'), port=6379, db=0)
-    print('Simulated SENSE sensor worker running', flush=True)
+    print('Simulated AMBIT sensor worker running', flush=True)
     window = []
     while True:
         s = scenario()

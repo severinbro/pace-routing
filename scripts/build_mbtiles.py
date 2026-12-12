@@ -5,7 +5,7 @@ Uses only the Python standard library so it can run directly on the SENSE
 Raspberry Pi or a laptop without extra dependencies.
 
 Example:
-    python3 scripts/build_mbtiles.py --output SENSE/data/maps/offline.mbtiles
+    python3 scripts/build_mbtiles.py --output AMBIT/data/maps/offline.mbtiles
 """
 from __future__ import annotations
 
@@ -140,7 +140,7 @@ def build_archive(output: Path, bbox: tuple[float, float, float, float],
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build a lightweight offline MBTiles map for PACE SENSE.")
-    parser.add_argument("--output", type=Path, default=Path("SENSE/data/maps/offline.mbtiles"))
+    parser.add_argument("--output", type=Path, default=Path("AMBIT/data/maps/offline.mbtiles"))
     parser.add_argument("--name", default="Mainz Offline Map")
     parser.add_argument(
         "--bbox",

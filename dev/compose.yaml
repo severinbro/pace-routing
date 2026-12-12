@@ -1,6 +1,6 @@
 # Local test environment for the AMBIT dashboard (see dev/README.md).
-# Real Django, PostgreSQL, Redis, DB writer and SENSE dashboard service;
-# simulated sensors, Pi host tools and HALO controller. Local use only.
+# Real Django, PostgreSQL, Redis, DB writer and AMBIT dashboard service;
+# simulated sensors, Pi host tools and camera controller. Local use only.
 #   docker compose -f dev/compose.yaml up --build
 #   http://localhost:8000/login/   (user dev, password dev)
 name: pace-dev
@@ -43,14 +43,14 @@ services:
   web:
     build:
       context: ..
-      dockerfile: Dockerfile.sense
+      dockerfile: AMBIT/docker/web.Dockerfile
     image: pace-dev-web:local
     command: ["python", "/app/dev/web_entrypoint.py"]
     environment: *web-env
     volumes:
       - ..:/app
       - config:/config
-      - sense-data:/data
+      - data:/data
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -81,44 +81,39 @@ services:
     depends_on:
       - redis
 
-  # The real SENSE dashboard service, talking to the simulated controller socket.
+  # The real AMBIT dashboard service, talking to the simulated controller socket.
   dashboard:
     build:
-      context: ../SENSE
+      context: ../AMBIT
       dockerfile: docker/dashboard.Dockerfile
     image: pace-dev-dashboard:local
-    environment:
-      HALO_SSH_TARGET: ""
-      HALO_CONTROL_SOCKET: /run/halo-control/control.sock
     volumes:
-      - ../SENSE/dashboard:/app/dashboard:ro
-      - ../SENSE/receiver/verify.py:/app/verify.py:ro
+      - ../AMBIT/dashboard:/app/dashboard:ro
       - config:/config:ro
-      - sense-data:/data
-      - control:/run/halo-control
+      - data:/data
+      - control:/run/ambit-control
 
-  halo:
+  # Simulated camera controller behind the control socket. Camera sessions
+  # live in data/cameras/ and are handed off into data/incoming/, as on the Pi.
+  cameras:
     image: pace-dev-dashboard:local
     pull_policy: never
-    command: ["python3", "/repo/dev/mock/halo_socket.py"]
+    command: ["python3", "/repo/dev/mock/control_socket.py"]
     environment:
       PACE_REPO: /repo
-      MOCK_HALO_DATA: /halo-data
+      MOCK_CAMERA_DATA: /data/cameras
       MOCK_SCENARIO: /repo/dev/mock/scenario.json
-      SENSE_HANDOFF: local
-      SENSE_DATA_ROOT: /sense-data
-      HALO_CONTROL_SOCKET: /run/halo-control/control.sock
+      HANDOFF_ROOT: /data
+      CONTROL_SOCKET: /run/ambit-control/control.sock
     volumes:
       - ..:/repo:ro
-      - halo-data:/halo-data
-      - sense-data:/sense-data
-      - control:/run/halo-control
+      - data:/data
+      - control:/run/ambit-control
     depends_on:
       - dashboard
 
 volumes:
   config:
   postgres:
-  sense-data:
-  halo-data:
+  data:
   control:

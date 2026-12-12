@@ -8,8 +8,11 @@ __pycache__/
 venv/
 .env
 .env.*
-nginx/certs/
 staticfiles/
+# The web image needs only the Django app. AMBIT/ holds the unit's runtime
+# data and secrets; SENSE/ and HALO/ are leftovers of the old layout on the Pi.
+AMBIT/
+dev/
 SENSE/
 HALO/
 goldfish_review_report.md

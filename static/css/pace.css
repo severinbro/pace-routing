@@ -481,7 +481,7 @@ h1, h2, h3, h4, h5, h6 {
     max-height: 70vh;
 }
 
-/* Primary sections in the integrated SENSE/HALO admin UI. */
+/* Primary sections in the AMBIT admin UI. */
 .pace-navbar .pace-nav-section { display: inline-flex; align-items: center; gap: .45rem; }
 .pace-navbar .pace-nav-section span { font-size: 1rem; font-weight: 900; letter-spacing: .04em; }
 

@@ -1,9 +1,0 @@
--r requirements-web.txt
-
-pynmea2
-pyserial
-piicodev  # For piicoDev modules
-django-environ
-sounddevice
-sparkfun-ublox-gps
-smbus2

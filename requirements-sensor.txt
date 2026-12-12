@@ -1,6 +1,0 @@
-# Sensor worker (sensor_manager.py); versions as built on SENSE (Pi 5, Python 3.11).
-redis==8.2.0
-numpy==2.4.6
-sounddevice==0.5.6
-smbus2==0.6.1
-piicodev==1.11.0

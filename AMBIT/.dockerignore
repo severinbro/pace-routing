@@ -1,0 +1,10 @@
+# Build context AMBIT/ (dashboard, sensor-worker, capture images).
+.env
+.env.*
+data/
+hardware/
+tests/
+config/
+**/__pycache__/
+*.py[cod]
+*.log

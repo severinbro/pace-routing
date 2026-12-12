@@ -1,0 +1,13 @@
+# One camera controller command per socket connection (see ambit-control.socket).
+[Unit]
+Description=AMBIT camera controller command
+Requires=ambit-control.socket
+
+[Service]
+User=@USER@
+ExecStart=/usr/bin/python3 @REPO@/AMBIT/cameras/control/socket_command.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# Exports of full sessions stream for a while; status calls return at once.
+RuntimeMaxSec=3600

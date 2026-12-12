@@ -1,4 +1,4 @@
-"""Integration checks for the SENSE/HALO admin split."""
+"""Integration checks for the AMBIT admin pages."""
 import io
 import json
 from contextlib import closing
@@ -158,10 +158,10 @@ class PlatformNavigationTests(TestCase):
         start = reverse('recording_start')
         self.assertEqual(self.client.get(start).status_code, 405)
         with patch('data_cube.views.r') as store, \
-             patch('data_cube.halo_views.control_request', return_value=(409, {'error': 'HALO is not ready'})):
+             patch('data_cube.halo_views.control_request', return_value=(409, {'error': 'Cameras are not ready'})):
             response = self.client.post(start, {'cameras': '1'})
             self.assertEqual(response.status_code, 409)
-            self.assertIn('HALO is not ready', response.json()['error'])
+            self.assertIn('Cameras are not ready', response.json()['error'])
             store.set.assert_not_called()
         with patch('data_cube.views.r') as store, \
              patch('data_cube.halo_views.control_request', return_value=(200, {'status': {}})) as ctrl:
@@ -297,12 +297,12 @@ class PlatformNavigationTests(TestCase):
         client.force_login(self.staff)
         client.get(reverse('sense_home'))
         self.assertEqual(client.get(reverse('halo_start')).status_code, 405)
-        with patch('data_cube.halo_views.control_request', return_value=(409, {'error': 'HALO is not ready'})):
+        with patch('data_cube.halo_views.control_request', return_value=(409, {'error': 'Cameras are not ready'})):
             self.assertEqual(client.post(reverse('halo_start')).status_code, 403)
             token = client.cookies['csrftoken'].value
             response = client.post(reverse('halo_start'), HTTP_X_CSRFTOKEN=token)
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()['error'], 'HALO is not ready')
+        self.assertEqual(response.json()['error'], 'Cameras are not ready')
 
     @override_settings(HALO_ENABLED=True)
     def test_poweroff_actions_require_post_csrf_and_staff(self):
