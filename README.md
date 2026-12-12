@@ -192,6 +192,16 @@ On submission, the current phone GNSS fix is read from Redis and saved as a `GNS
 
 ---
 
+## Local test environment
+
+To work on the dashboard without the Pi, run the Docker test environment in
+[dev/](dev/README.md): real Django, database, Redis and SENSE dashboard service,
+with simulated sensors, Pi host tools and HALO controller.
+
+```bash
+docker compose -f dev/compose.yaml up -d --build   # then http://localhost:8000/login/
+```
+
 ## How to run
 
 ### 1. Hardware & OS configuration

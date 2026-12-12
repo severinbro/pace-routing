@@ -1,0 +1,14 @@
+{
+  "_help": "Simulated hardware state for the local test environment. Edit and save; the next dashboard poll shows it. No restart needed.",
+  "ext5v_volts": 5.12,
+  "throttled": "0x0",
+  "ntp_synced": true,
+  "sensors_online": true,
+  "temp_humidity_sensor": "SHT45",
+  "gnss_fix": true,
+  "halo_online": true,
+  "cameras": 2,
+  "imu": true,
+  "light": true,
+  "thermal": true
+}

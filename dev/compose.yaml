@@ -1,0 +1,124 @@
+# Local test environment for the SENSE-HALO dashboard (see dev/README.md).
+# Real Django, PostgreSQL, Redis, DB writer and SENSE dashboard service;
+# simulated sensors, Pi host tools and HALO controller. Local use only.
+#   docker compose -f dev/compose.yaml up --build
+#   http://localhost:8000/login/   (user dev, password dev)
+name: pace-dev
+
+x-web-env: &web-env
+  PACE_DEBUG: "true"
+  PACE_DJANGO_SECRET_KEY: local-dev-only-not-a-secret
+  PACE_DB_HOST: db
+  PACE_DB_NAME: pace
+  PACE_DB_USER: pace
+  PACE_DB_PASSWORD: pace
+  PACE_REDIS_HOST: redis
+  PACE_ALLOWED_HOSTS: "localhost,127.0.0.1"
+  HALO_ENABLED: "true"
+  HALO_DASHBOARD_URL: http://dashboard:8080
+  HALO_INTERNAL_TOKEN_FILE: /config/dashboard-internal.token
+  SENSE_HARDWARE_AVAILABLE: "true"
+  SENSE_DATA_DIR: /data
+  MOCK_SCENARIO: /app/dev/mock/scenario.json
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: pace
+      POSTGRES_USER: pace
+      POSTGRES_PASSWORD: pace
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pace -d pace"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+
+  # Django with live code: edits to templates, static files and Python reload.
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile.sense
+    image: pace-dev-web:local
+    command: ["python", "/app/dev/web_entrypoint.py"]
+    environment: *web-env
+    volumes:
+      - ..:/app
+      - config:/config
+      - sense-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  sensor-db-writer:
+    image: pace-dev-web:local
+    pull_policy: never
+    command: ["python", "manage.py", "save_sensor_data"]
+    environment: *web-env
+    volumes:
+      - ..:/app
+    depends_on:
+      web:
+        condition: service_started
+    restart: unless-stopped
+
+  sensors:
+    image: pace-dev-web:local
+    pull_policy: never
+    command: ["python", "/app/dev/mock/sensors.py"]
+    environment: *web-env
+    volumes:
+      - ..:/app
+    depends_on:
+      - redis
+
+  # The real SENSE dashboard service, talking to the simulated controller socket.
+  dashboard:
+    build:
+      context: ../SENSE
+      dockerfile: docker/dashboard.Dockerfile
+    image: pace-dev-dashboard:local
+    environment:
+      HALO_SSH_TARGET: ""
+      HALO_CONTROL_SOCKET: /run/halo-control/control.sock
+    volumes:
+      - ../SENSE/dashboard:/app/dashboard:ro
+      - ../SENSE/receiver/verify.py:/app/verify.py:ro
+      - config:/config:ro
+      - sense-data:/data
+      - control:/run/halo-control
+
+  halo:
+    image: pace-dev-dashboard:local
+    pull_policy: never
+    command: ["python3", "/repo/dev/mock/halo_socket.py"]
+    environment:
+      PACE_REPO: /repo
+      MOCK_HALO_DATA: /halo-data
+      MOCK_SCENARIO: /repo/dev/mock/scenario.json
+      SENSE_HANDOFF: local
+      SENSE_DATA_ROOT: /sense-data
+      HALO_CONTROL_SOCKET: /run/halo-control/control.sock
+    volumes:
+      - ..:/repo:ro
+      - halo-data:/halo-data
+      - sense-data:/sense-data
+      - control:/run/halo-control
+    depends_on:
+      - dashboard
+
+volumes:
+  config:
+  postgres:
+  sense-data:
+  halo-data:
+  control:
