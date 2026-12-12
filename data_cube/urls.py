@@ -54,7 +54,6 @@ urlpatterns = [
     path('ambit/halo/api/recordings/start/', halo_views.halo_start, name='halo_start'),
     path('ambit/halo/api/recordings/stop/', halo_views.halo_stop, name='halo_stop'),
     path('ambit/halo/api/poweroff/', halo_views.halo_poweroff, name='halo_poweroff'),
-    path('ambit/halo/api/mode/', halo_views.halo_set_mode, name='halo_set_mode'),
     path('ambit/halo/data/export-summary-csv/', halo_views.halo_export_summary_csv, name='halo_export_summary_csv'),
     path('ambit/halo/data/<str:session_id>/export/zip/', halo_views.halo_export_zip, name='halo_export_zip'),
     path('ambit/halo/data/<str:session_id>/delete/', halo_views.halo_delete_session, name='halo_delete_session'),

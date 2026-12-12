@@ -128,25 +128,6 @@ def halo_poweroff(request):
 @staff_member_required(login_url='admin_login')
 @_require_halo_enabled
 @require_POST
-def halo_set_mode(request):
-    mode = ''
-    if request.content_type and 'application/json' in request.content_type:
-        try:
-            body = json.loads(request.body.decode('utf-8') or '{}')
-            mode = str(body.get('mode', '')).strip()
-        except (ValueError, UnicodeDecodeError):
-            return JsonResponse({'error': 'Invalid JSON payload'}, status=400)
-    else:
-        mode = str(request.POST.get('mode', '')).strip()
-    if mode not in ('standard', 'sfm_local'):
-        return JsonResponse({'error': 'Invalid mode'}, status=400)
-    code, payload = control_request(f'mode/{mode}', 'POST')
-    return JsonResponse(payload, status=code)
-
-
-@staff_member_required(login_url='admin_login')
-@_require_halo_enabled
-@require_POST
 def halo_delete_session(request, session_id):
     """Permanently delete a session on HALO and its transferred copy on SENSE.
 

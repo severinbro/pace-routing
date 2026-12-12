@@ -37,7 +37,7 @@ and are excluded from Git. Sign in at `https://pace-routing.local/login/` (or `h
 to the project Info page at `/about/`). Staff navigation provides one
 **AMBIT** section: the Controller `/ambit/` (one recording for cameras and
 sensors, or sensors only; Sensor control with one status tile per sensor;
-camera mode; session handoff; camera sessions; saved sensor and survey
+an optional "Keep raw videos" switch for camera recordings; session handoff; camera sessions; saved sensor and survey
 tables; CPU, RAM, storage, time sync and 5 V power at the top;
 restart, refused while recording, and graceful poweroff), the Live Dashboard `/ambit/dashboard/` (environmental sensors,
 GNSS, light, camera preview, BNO085 motion) and Data & Export `/ambit/data/`

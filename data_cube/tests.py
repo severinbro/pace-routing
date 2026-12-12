@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
-from unittest.mock import patch
+from unittest.mock import call, patch
 import zipfile
 
 from django.contrib.auth.models import User
@@ -166,9 +166,21 @@ class PlatformNavigationTests(TestCase):
         with patch('data_cube.views.r') as store, \
              patch('data_cube.halo_views.control_request', return_value=(200, {'status': {}})) as ctrl:
             response = self.client.post(start, {'cameras': '1'})
-            self.assertEqual(response.json(), {'sensors': True, 'cameras': True, 'halo': {'status': {}}})
-            ctrl.assert_called_once_with('recordings/start', 'POST')
+            self.assertEqual(response.json(), {'sensors': True, 'cameras': True, 'keep_raw': False,
+                                               'halo': {'status': {}}})
+            self.assertEqual(ctrl.call_args_list, [call('mode/standard', 'POST'), call('recordings/start', 'POST')])
             store.set.assert_called_once_with('collect_mode', '1')
+        with patch('data_cube.views.r') as store, \
+             patch('data_cube.halo_views.control_request', return_value=(200, {'status': {}})) as ctrl:
+            response = self.client.post(start, {'cameras': '1', 'keep_raw': '1'})
+            self.assertTrue(response.json()['keep_raw'])
+            self.assertEqual(ctrl.call_args_list, [call('mode/sfm_local', 'POST'), call('recordings/start', 'POST')])
+        with patch('data_cube.views.r') as store, \
+             patch('data_cube.halo_views.control_request', return_value=(409, {'error': 'Recording already active'})) as ctrl:
+            response = self.client.post(start, {'cameras': '1', 'keep_raw': '1'})
+            self.assertEqual(response.status_code, 409)
+            ctrl.assert_called_once_with('mode/sfm_local', 'POST')
+            store.set.assert_not_called()
         with patch('data_cube.views.r') as store, \
              patch('data_cube.halo_views.control_request') as ctrl:
             response = self.client.post(start, {'cameras': '0'})

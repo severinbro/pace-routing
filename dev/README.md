@@ -57,7 +57,7 @@ the Pi:
 4. within 60 seconds, the dashboard service verifies the copy and runs the
    real cleanup, which deletes the video and frames on the HALO side.
 
-In **3D / SfM** mode the session stays **local_only**.
+With **Keep raw videos** switched on, the session stays **local_only**.
 
 Two example sessions are created on the first start: one already handed over
 to SENSE and one local-only.

@@ -3,7 +3,13 @@
 HALO runs an on-demand `capture` service, a background `extractor`,
 a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
-On the AMBIT Controller (`/ambit/`), staff can switch the camera mode between **Standard** (extract stereo pairs and hand finished sessions to SENSE) and **3D / SfM** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data in `HALO/data/` without handoff or cleanup).
+On the AMBIT Controller (`/ambit/`), a recording with cameras normally extracts
+stereo pairs and hands the finished session to SENSE, which deletes the raw
+videos once the copy is verified. With the **Keep raw videos** switch, the
+session keeps its raw stereo videos, extracted frames, IMU, light, and thermal
+data in `HALO/data/` without handoff or cleanup, for 3D reconstruction
+(COLMAP / SfM). The switch sets the HALO mode (`standard` or `sfm_local`) just
+before the cameras start.
 
 ## AMBIT unit
 

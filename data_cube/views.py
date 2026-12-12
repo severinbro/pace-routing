@@ -360,23 +360,30 @@ def recording_start(request):
 
     The cameras start first. If they fail, sensor logging is not switched on,
     so a recording either has both parts or none. ``cameras=0`` records the
-    environmental sensors only.
+    environmental sensors only. ``keep_raw=1`` keeps the raw stereo videos and
+    frames on the unit (HALO mode ``sfm_local``: no handoff, no cleanup);
+    otherwise the session is handed to SENSE and cleaned up (``standard``).
     """
     from data_cube.halo_views import control_request
 
     cameras = settings.HALO_ENABLED and request.POST.get('cameras', '1') == '1'
+    keep_raw = cameras and request.POST.get('keep_raw') == '1'
     sensors = settings.SENSE_HARDWARE_AVAILABLE
     if not cameras and not sensors:
         return JsonResponse({'error': 'Neither the cameras nor the sensors can record.'}, status=409)
     halo = None
     if cameras:
+        code, result = control_request('mode/' + ('sfm_local' if keep_raw else 'standard'), 'POST')
+        if code != 200:
+            return JsonResponse({'error': 'Cameras did not start: ' + str(result.get('error', ''))[:200],
+                                 'sensors': False, 'cameras': False}, status=code)
         code, halo = control_request('recordings/start', 'POST')
         if code != 200:
             return JsonResponse({'error': 'Cameras did not start: ' + str(halo.get('error', ''))[:200],
                                  'sensors': False, 'cameras': False}, status=code)
     if sensors:
         r.set('collect_mode', '1')
-    return JsonResponse({'sensors': sensors, 'cameras': cameras, 'halo': halo})
+    return JsonResponse({'sensors': sensors, 'cameras': cameras, 'keep_raw': keep_raw, 'halo': halo})
 
 
 @staff_member_required(login_url='admin_login')

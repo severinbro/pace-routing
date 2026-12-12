@@ -64,6 +64,9 @@
       One recording starts the stereo cameras and the environmental sensor logging together; camera sessions last up to 30 minutes.
       The cameras need the IMU, the light sensor, clock synchronization and 5 GiB free; thermal is optional.
       Without cameras, only the environmental sensors are logged.
+      Normally a camera session is handed to SENSE and its raw videos are deleted once the copy is verified.
+      With <em>Keep raw videos</em>, the session stays on the unit with its raw stereo videos and all frames,
+      for 3D reconstruction (COLMAP / SfM); download it under Data &amp; Export. It needs much more storage.
       {% else %}
       Start sensor logging when the sensor worker and database writer are running.
       {% endif %}
@@ -77,21 +80,6 @@
     {% endif %}
     <h3 class="small text-uppercase text-muted fw-bold mb-2">Campaign and map</h3>
     <div id="checks-other" class="row g-2 mb-3"></div>
-    {% if halo_enabled %}
-    <div class="border rounded p-3 mb-3">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-          <strong class="small text-uppercase"><i class="bi bi-sliders2 text-primary me-1"></i>Camera mode</strong>
-          <span id="halo-mode-badge" class="badge bg-primary ms-2">Standard</span>
-          <small id="halo-mode-desc" class="d-block text-muted mt-1">Extracts stereo frame pairs and hands them with IMU, light and thermal data to SENSE; once the copy is verified, the raw videos and frames are deleted on the camera side to save space.</small>
-        </div>
-        <div class="btn-group" role="group" aria-label="Camera mode">
-          <button type="button" id="halo-mode-standard" class="btn btn-sm btn-pace-primary" disabled><i class="bi bi-arrow-left-right"></i> Standard</button>
-          <button type="button" id="halo-mode-sfm" class="btn btn-sm btn-pace-outline" disabled><i class="bi bi-box"></i> 3D / SfM (keep raw videos)</button>
-        </div>
-      </div>
-    </div>
-    {% endif %}
     <div class="d-flex gap-2 flex-wrap align-items-center">
       <button type="button" id="rec-start" class="btn btn-pace-mint" disabled><i class="bi bi-play-fill"></i> Start recording</button>
       <button type="button" id="rec-stop" class="btn btn-pace-primary" disabled><i class="bi bi-stop-fill"></i> Stop and finalize</button>
@@ -99,6 +87,10 @@
       <div class="form-check form-switch mb-0 ms-2">
         <input class="form-check-input" type="checkbox" role="switch" id="rec-cameras" checked>
         <label class="form-check-label small" for="rec-cameras">Include cameras</label>
+      </div>
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="rec-keep-raw">
+        <label class="form-check-label small" for="rec-keep-raw">Keep raw videos</label>
       </div>
       {% endif %}
       <button type="button" id="reboot" class="btn btn-outline-secondary ms-auto"><i class="bi bi-arrow-clockwise"></i> Restart AMBIT</button>
@@ -194,8 +186,7 @@
     poweroff: '{% url "campaign_poweroff" %}',
     reboot: '{% url "campaign_reboot" %}',
     haloStatus: '{% url "halo_status" %}',
-    haloSessions: '{% url "halo_sessions" %}',
-    haloMode: '{% url "halo_set_mode" %}'
+    haloSessions: '{% url "halo_sessions" %}'
   };
   const csrf = document.getElementById('csrf-token').value;
   const el = id => document.getElementById(id);
@@ -207,6 +198,7 @@
   // and ends; a poll that began before that would show the old state, so its
   // result is discarded and a fresh poll runs instead.
   let polling = false, pollAgain = false, actionBusy = false, actionSeq = 0;
+  let keepRawLoaded = false;
 
   const tableButtons = document.querySelectorAll('[data-sense-table]');
   for (const button of tableButtons) {
@@ -396,20 +388,6 @@
     }));
   }
 
-  function renderMode(halo) {
-    const mode = halo && halo.mode === 'sfm_local' ? 'sfm_local' : 'standard';
-    const disabled = !halo || !halo.online || halo.recording_active;
-    el('halo-mode-standard').disabled = disabled;
-    el('halo-mode-sfm').disabled = disabled;
-    el('halo-mode-standard').className = 'btn btn-sm ' + (mode === 'standard' ? 'btn-pace-primary' : 'btn-pace-outline');
-    el('halo-mode-sfm').className = 'btn btn-sm ' + (mode === 'sfm_local' ? 'btn-pace-primary' : 'btn-pace-outline');
-    el('halo-mode-badge').textContent = mode === 'sfm_local' ? '3D / SfM' : 'Standard';
-    el('halo-mode-badge').className = 'badge ms-2 ' + (mode === 'sfm_local' ? 'bg-success' : 'bg-primary');
-    el('halo-mode-desc').textContent = mode === 'sfm_local'
-      ? 'Also extracts the frame pairs, but keeps everything on the unit, including the raw stereo videos: nothing is handed off or deleted. Download the raw archive under Data & Export for 3D reconstruction (COLMAP / SfM). Needs much more storage.'
-      : 'Extracts stereo frame pairs and hands them with IMU, light and thermal data to SENSE; once the copy is verified, the raw videos and frames are deleted on the camera side to save space.';
-  }
-
   function renderTransfer(result, sessions) {
     const transfers = result.transfers || [];
     const live = transfers.find(item => ['receiving', 'verifying'].includes(item.state));
@@ -470,6 +448,7 @@
       state.className = 'fs-3 fw-bold text-danger';
       const parts = [collecting ? 'Sensors' : null, camerasActive ? 'cameras' : null].filter(Boolean);
       detail.textContent = (parts.length === 2 ? 'Sensors + cameras' : (collecting ? 'Sensors only' : 'Cameras only'))
+        + (camerasActive && halo.mode === 'sfm_local' ? ' · raw videos kept' : '')
         + (halo && halo.session_id ? ' · ' + halo.session_id : '');
     } else if (!available && !halo) {
       state.textContent = 'Unavailable';
@@ -488,6 +467,11 @@
     el('rec-start').disabled = collecting || camerasActive || !canStart;
     el('rec-stop').disabled = !(collecting || camerasActive);
     el('reboot').disabled = collecting || camerasActive;
+    if (haloEnabled) {
+      // The choice applies when a recording starts, so it is locked while one runs.
+      el('rec-cameras').disabled = collecting || camerasActive;
+      el('rec-keep-raw').disabled = collecting || camerasActive || !includeCameras;
+    }
   }
 
   let last = { available: false, statusKnown: false, collecting: false, halo: null };
@@ -520,7 +504,11 @@
           haloError = haloResult.reason.message;
         }
         if (haloList.status === 'fulfilled') sessions = haloList.value.sessions || [];
-        renderMode(halo);
+        // Start with the choice of the last camera recording.
+        if (!keepRawLoaded && halo && halo.online) {
+          el('rec-keep-raw').checked = halo.mode === 'sfm_local';
+          keepRawLoaded = true;
+        }
         renderSessions(sessions);
       }
       last = { available, statusKnown, collecting, halo };
@@ -570,13 +558,16 @@
     el('rec-start').disabled = true;
     el('rec-stop').disabled = true;
     const includeCameras = haloEnabled && el('rec-cameras').checked;
+    const keepRaw = includeCameras && el('rec-keep-raw').checked;
     setMessage('muted', name === 'start' ? 'Starting the recording…' : 'Stopping and finalizing…');
     try {
       if (name === 'start') {
-        const result = await post(urls.start, 'cameras=' + (includeCameras ? '1' : '0'),
+        const result = await post(urls.start,
+                                  'cameras=' + (includeCameras ? '1' : '0') + '&keep_raw=' + (keepRaw ? '1' : '0'),
                                   { 'Content-Type': 'application/x-www-form-urlencoded' });
         const parts = [result.sensors ? 'sensors' : null, result.cameras ? 'cameras' : null].filter(Boolean);
-        setMessage('success', 'Recording started (' + parts.join(' + ') + ').');
+        setMessage('success', 'Recording started (' + parts.join(' + ') + ')'
+                   + (result.keep_raw ? '; raw videos are kept.' : '.'));
       } else {
         await post(urls.stop);
         setMessage('success', 'Sensor logging stopped; the cameras finalize the session.');
@@ -588,32 +579,11 @@
     }
   }
 
-  async function setMode(mode) {
-    if (!beginAction()) return;
-    el('halo-mode-standard').disabled = true;
-    el('halo-mode-sfm').disabled = true;
-    el('halo-mode-badge').textContent = 'Switching…';
-    el('halo-mode-badge').className = 'badge ms-2 bg-secondary';
-    setMessage('muted', 'Switching camera mode…');
-    try {
-      const result = await post(urls.haloMode, JSON.stringify({ mode: mode }), { 'Content-Type': 'application/json' });
-      renderMode({ online: true, recording_active: false, mode: result.mode || mode });
-      setMessage('success', (result.mode || mode) === 'sfm_local' ? 'Camera mode: 3D / SfM.' : 'Camera mode: Standard.');
-    } catch (err) {
-      renderMode(last.halo && last.halo.online ? last.halo : null);
-      setMessage('danger', err.message);
-    } finally {
-      endAction();
-    }
-  }
-
   el('rec-start').onclick = () => control('start');
   el('rec-stop').onclick = () => control('stop');
   if (haloEnabled) {
     el('rec-cameras').onchange = () => renderRecording(last.available, last.statusKnown, last.collecting,
                                                        last.halo && last.halo.online ? last.halo : null);
-    el('halo-mode-standard').onclick = () => setMode('standard');
-    el('halo-mode-sfm').onclick = () => setMode('sfm_local');
   }
   el('poweroff').onclick = async () => {
     if (!confirm('Shut down AMBIT?\n\nThis will also disconnect the PACE Wi-Fi and dashboard.')) return;
