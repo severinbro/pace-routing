@@ -19,6 +19,16 @@ class PlatformNavigationTests(TestCase):
         self.staff = User.objects.create_user('operator', password='test-password', is_staff=True)
         self.participant = User.objects.create_user('participant', password='test-password')
 
+    def test_ambit_pages_live_under_ambit_and_old_addresses_redirect(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(reverse('sense_home'), '/ambit/')
+        self.assertEqual(reverse('dashboard_tab'), '/ambit/dashboard/')
+        self.assertEqual(reverse('data_browser'), '/ambit/data/')
+        self.assertTrue(reverse('halo_status').startswith('/ambit/halo/api/'))
+        for old, new in (('/sense/', '/ambit/'), ('/dashboard/', '/ambit/dashboard/'),
+                         ('/data-browser/', '/ambit/data/')):
+            self.assertRedirects(self.client.get(old), new, fetch_redirect_response=False)
+
     @override_settings(HALO_ENABLED=True, SENSE_HARDWARE_AVAILABLE=False)
     def test_staff_can_open_both_sections(self):
         self.client.force_login(self.staff)

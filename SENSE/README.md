@@ -263,13 +263,14 @@ start this stack before HALO's. Open
 `https://10.42.10.1:18443/login/` to sign in. The login lands on `/about/`.
 `/admin-home/` is a compatibility redirect for staff. Signed-in
 participants can open the survey and `/map/`. Staff can edit route
-stops and use the **AMBIT** tab: the Controller at `/sense/` starts and
+stops and use the **AMBIT** tab: the Controller at `/ambit/` starts and
 stops one recording for cameras and sensors, lists camera sessions and
 saved readings and surveys, and restarts or powers off the unit (restart is
-refused while a recording runs); the Live Dashboard is at `/dashboard/`; Data &
-Export at `/data-browser/` has all downloads.
+refused while a recording runs); the Live Dashboard is at `/ambit/dashboard/`;
+Data & Export at `/ambit/data/` has all downloads.
 
-`/ui/` redirects to `/halo/`, which redirects to `/sense/`. Django authorizes staff actions with its
+`/ui/` and the former addresses `/sense/`, `/dashboard/`, `/data-browser/` and
+`/halo/` redirect to the AMBIT pages under `/ambit/`. Django authorizes staff actions with its
 session and CSRF checks, then calls the private control service using an
 internal token. After five failed Django login attempts, further attempts
 from that address are blocked for ten minutes. Keep tokens and the

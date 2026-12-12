@@ -35,12 +35,12 @@ and from `HALO/` for the camera services (see
 Runtime data, `.env` files, certificates, SSH keys and tokens stay on the Pi
 and are excluded from Git. Sign in at `https://pace-routing.local/login/` (or `https://10.42.10.1/login/`) with a Django account (redirects
 to the project Info page at `/about/`). Staff navigation provides one
-**AMBIT** section: the Controller `/sense/` (one recording for cameras and
+**AMBIT** section: the Controller `/ambit/` (one recording for cameras and
 sensors, or sensors only; Sensor control with one status tile per sensor;
 camera mode; session handoff; camera sessions; saved sensor and survey
 tables; CPU, RAM, storage, time sync and 5 V power at the top;
-restart, refused while recording, and graceful poweroff), the Live Dashboard `/dashboard/` (environmental sensors,
-GNSS, light, camera preview, BNO085 motion) and Data & Export `/data-browser/`
+restart, refused while recording, and graceful poweroff), the Live Dashboard `/ambit/dashboard/` (environmental sensors,
+GNSS, light, camera preview, BNO085 motion) and Data & Export `/ambit/data/`
 (sensor, survey, weather and amenity exports, camera session exports and
 per-session delete). It also provides
 **Campaigns & Participants** (`/campaign/`, including SENSE host poweroff), and **Map** (`/map/`,
@@ -48,8 +48,9 @@ accessible to both staff and participants — showing campaign stops, status, an
 with admin route-stop placement, backed by a lightweight offline MBTiles SQLite archive at
 `SENSE/data/maps/offline.mbtiles` served directly via `/tiles/{z}/{x}/{y}.png` — generate with
 `python3 scripts/build_mbtiles.py`), along with a top-right light/dark theme toggle.
-The old HALO pages (`/halo/`, `/halo/dashboard/`, `/halo/data/`) redirect to
-the AMBIT pages.
+The former addresses (`/sense/`, `/dashboard/`, `/data-browser/` and the old
+HALO pages `/halo/`, `/halo/dashboard/`, `/halo/data/`) redirect to the AMBIT
+pages under `/ambit/`.
 
 The architecture and installation notes below describe the original standalone
 PACE deployment. See [SENSE](SENSE/README.md) and [HALO](HALO/README.md)
@@ -163,15 +164,17 @@ Only admin (`is_staff`) accounts may push GNSS fixes, so participant phones neve
 | `/` and `/survey/done/` | Signed in | Campaign survey and submission confirmation |
 | `/map/`, `/api/map-data/`, `/tiles/<z>/<x>/<y>.png` | Signed in | Leaflet map, live campaign context, and offline MBTiles |
 | `/admin-home/`, `/create-user/` | Staff | Compatibility redirect to `/about/` and participant account creation |
-| `/campaign/` and `/campaign/{start,abort,unlock-stop,toggle-collect,status,poweroff,reboot,stops}/` | Staff | Manage campaigns and route stops |
-| `/sense/`, `/dashboard/`, `/api/sense-system/`, `/api/latest-sensors/` | Staff | SENSE controls, saved readings and surveys, telemetry, and live sensor snapshot |
+| `/campaign/` and `/campaign/{start,abort,unlock-stop,toggle-collect,status,stops}/` | Staff | Manage campaigns and route stops |
+| `/ambit/`, `/ambit/dashboard/`, `/ambit/data/` | Staff | AMBIT Controller, Live Dashboard, and Data & Export |
+| `/ambit/api/{system,sensors}/` | Staff | Pi state (CPU, RAM, storage, time sync, power) and the live sensor snapshot |
+| `/ambit/api/recording/{start,stop}/` | Staff POST | Start cameras and sensor logging together (`cameras=0`: sensors only); stop both |
+| `/ambit/api/{reboot,poweroff}/` | Staff POST | Restart (refused while recording) or power off the AMBIT unit |
+| `/ambit/halo/api/{status,sessions,telemetry,preview,mode,recordings/start,recordings/stop,poweroff}/` | Staff | HALO status, live sensor telemetry, snapshot preview, mode switch, and recording control |
+| `/ambit/halo/data/export-summary-csv/`, `/ambit/halo/data/<session_id>/export/{zip,<artifact>}/` | Staff | HALO session exports |
+| `/ambit/halo/data/<session_id>/delete/` (POST) | Staff | Permanently delete a camera session and its handed-off copy |
+| `/export-{csv,survey-json,weather-csv,amenities-csv}/` | Staff | Export sensor, survey, weather, and amenity data |
 | `/api/update-gnss/`, `/api/toggle-collect-mode/` | Staff POST | Receive phone GNSS fixes and manage sensor collection |
-| `/api/recording/{start,stop}/` | Staff POST | Start cameras and sensor logging together (`cameras=0`: sensors only); stop both |
-| `/data-browser/`, `/export-{csv,survey-json,weather-csv,amenities-csv}/` | Staff | Export sensor, survey and camera session data |
-| `/halo/`, `/halo/dashboard/`, `/halo/data/` | Staff | Redirect to `/sense/`, `/dashboard/`, `/data-browser/` |
-| `/halo/api/{status,sessions,telemetry,preview,mode,recordings/start,recordings/stop,poweroff}/` | Staff | HALO status, live sensor telemetry, snapshot preview, mode switch, and recording control |
-| `/halo/data/export-summary-csv/`, `/halo/data/<session_id>/export/{zip,<artifact>}/` | Staff | HALO session exports |
-| `/halo/data/<session_id>/delete/` (POST) | Staff | Permanently delete a camera session and its handed-off copy |
+| `/sense/`, `/dashboard/`, `/data-browser/`, `/halo/`, `/halo/dashboard/`, `/halo/data/` | Staff | Redirect to the AMBIT pages |
 | `/logout/`, `/admin/` | Signed in / staff | Sign out via POST / built-in Django admin |
 
 ### Survey

@@ -424,7 +424,7 @@
     }
 
     function updateData() {
-        fetch('/api/latest-sensors/')
+        fetch('{% url "api_latest_sensors" %}')
             .then(res => res.json())
             .then(data => {
                 // --- Numeric Updates ---

@@ -3,7 +3,7 @@
 HALO runs an on-demand `capture` service, a background `extractor`,
 a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
-On the AMBIT Controller (`/sense/`), staff can switch the camera mode between **Standard** (extract stereo pairs and hand finished sessions to SENSE) and **3D / SfM** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data in `HALO/data/` without handoff or cleanup).
+On the AMBIT Controller (`/ambit/`), staff can switch the camera mode between **Standard** (extract stereo pairs and hand finished sessions to SENSE) and **3D / SfM** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data in `HALO/data/` without handoff or cleanup).
 
 ## AMBIT unit
 
@@ -179,7 +179,7 @@ in `imu.csv` along with read-window start, end, and duration.
 ## Test a capture from the PACE GUI
 
 On PACE Wi-Fi, sign in with a staff account and open the
-[AMBIT Controller](https://10.42.10.1/sense/). Wait for the camera
+[AMBIT Controller](https://10.42.10.1/ambit/). Wait for the camera
 readiness checks to pass (thermal is optional; see below). Leave **Include
 cameras** on, select **Start recording**, then **Stop and finalize** after a
 short capture. The recording also logs the environmental sensors. Look for
@@ -348,7 +348,7 @@ also mounts `/dev/i2c-3`.
 
 ## Delete a session
 
-On **AMBIT › Data & Export** (`/data-browser/`), the trash button permanently
+On **AMBIT › Data & Export** (`/ambit/data/`), the trash button permanently
 deletes a session after a confirmation: the session folder on HALO (raw
 videos, frames, manifests) and the transferred copy on SENSE
 (`data/incoming/<session-id>/` and `data/metrics/<session-id>.json`).
