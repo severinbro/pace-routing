@@ -1,6 +1,6 @@
-# Local test environment for the SENSE-HALO dashboard
+# Local test environment for the AMBIT dashboard
 
-Use this environment to work on the dashboard pages without the SENSE-HALO Pi.
+Use this environment to work on the dashboard pages without the AMBIT Pi.
 It needs only Docker (on Windows, Docker Desktop).
 
 Most of the stack is the real code. Only the hardware is simulated: the
@@ -25,7 +25,7 @@ docker compose -f dev/compose.yaml up -d --build
 
 Open <http://localhost:8000/login/> and sign in as `dev` with password `dev`.
 This account exists only in this local database. The server listens on
-`127.0.0.1` only. Open the **SENSE-HALO** tab.
+`127.0.0.1` only. Open the **AMBIT** tab.
 
 The first start builds the images. This takes a few minutes. Later starts
 take a few seconds.
@@ -97,4 +97,4 @@ docker compose -f dev/compose.yaml down -v   # stop and delete all test data
 - Map tiles: the offline MBTiles archive is not part of the repository.
 - Phone GNSS and the phone clock sync: the container may not set its clock.
 - Nginx and HTTPS: Django is served directly over HTTP.
-- Real camera, sensor and timing behaviour: test that on the SENSE-HALO Pi.
+- Real camera, sensor and timing behaviour: test that on the AMBIT Pi.

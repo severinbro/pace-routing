@@ -52,7 +52,7 @@ services:
     container_name: sense-dashboard
     restart: unless-stopped
     environment:
-      # Empty on the merged SENSE-HALO unit: the controller socket below is used.
+      # Empty on the AMBIT unit: the controller socket below is used.
       # Set it to <user>@<address> to reach a separate HALO Pi over SSH.
       HALO_SSH_TARGET: "${HALO_SSH_TARGET:-}"
     volumes:

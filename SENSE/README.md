@@ -1,7 +1,7 @@
 # SENSE — Processing and receiving platform
 
 SENSE runs the shared PACE web app and receives HALO recordings. On the merged
-SENSE-HALO unit both run on this Pi; the HALO stack copies each session after
+AMBIT unit both run on this Pi; the HALO stack copies each session after
 extraction straight into `data/incoming/` (local handoff). Separate HALO Pis
 send verified v1 session archives to the receiver instead. See the [HALO transfer guide](../HALO/README.md#transfer-to-sense).
 
@@ -84,10 +84,10 @@ password placeholders with the same password. Generate a persistent
 `PACE_DJANGO_SECRET_KEY`, for example with `openssl rand -hex 50`, and put it
 in `config/pace.env`. Keep `PACE_DEBUG=false` on SENSE. Configure the internal
 dashboard token, restricted SSH key, and known-hosts files referenced by
-`compose.yaml` before starting the services. On the merged SENSE-HALO unit,
+`compose.yaml` before starting the services. On the AMBIT unit,
 leave `HALO_SSH_TARGET` empty in `.env`: the dashboard then controls HALO
 through the local socket `/run/halo-control/control.sock` (see
-[HALO/README.md](../HALO/README.md#merged-sense-halo-unit)). Set it to the
+[HALO/README.md](../HALO/README.md#ambit-unit)). Set it to the
 HALO Linux account and address only for a separate HALO Pi reached over SSH.
 
 The template binds the test server to `127.0.0.1:18443` (HTTPS) and
@@ -263,7 +263,7 @@ start this stack before HALO's. Open
 `https://10.42.10.1:18443/login/` to sign in. The login lands on `/about/`.
 `/admin-home/` is a compatibility redirect for staff. Signed-in
 participants can open the survey and `/map/`. Staff can edit route
-stops and use the **SENSE-HALO** tab: the Controller at `/sense/` starts and
+stops and use the **AMBIT** tab: the Controller at `/sense/` starts and
 stops one recording for cameras and sensors, lists camera sessions and
 saved readings and surveys, and restarts or powers off the unit (restart is
 refused while a recording runs); the Live Dashboard is at `/dashboard/`; Data &
@@ -294,7 +294,7 @@ The snapshot carries `updated_at` and a `sensor_ok` flag for each sensor
 Sensor control shows one tile per sensor from them.
 `sensor-db-writer` (`manage.py save_sensor_data`) stores the queued
 5-second snapshots in PostgreSQL while recording is switched on in the
-SENSE-HALO Controller. Enable I²C in `/boot/firmware/config.txt` and reboot:
+AMBIT Controller. Enable I²C in `/boot/firmware/config.txt` and reboot:
 
 ```ini
 [all]

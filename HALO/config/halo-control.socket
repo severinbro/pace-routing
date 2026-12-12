@@ -1,4 +1,4 @@
-# HALO controller socket for the SENSE dashboard on the merged SENSE-HALO unit.
+# HALO controller socket for the SENSE dashboard on the AMBIT unit.
 # Install: see HALO/README.md (replace @USER@ and @REPO@ while copying).
 [Unit]
 Description=HALO controller socket for the SENSE dashboard

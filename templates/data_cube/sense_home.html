@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="container-fluid px-2 px-md-4 py-3">
-  {% include "data_cube/_sense_halo_header.html" with page="controller" subtitle="Record with the environmental sensors and the stereo cameras together, check the unit, and view saved readings." %}
+  {% include "data_cube/_ambit_header.html" with page="controller" subtitle="Record with the environmental sensors and the stereo cameras together, check the unit, and view saved readings." %}
 
   {% if not hardware_available %}
   <div class="alert alert-warning pace-card p-3 mb-3" role="status">
@@ -101,8 +101,8 @@
         <label class="form-check-label small" for="rec-cameras">Include cameras</label>
       </div>
       {% endif %}
-      <button type="button" id="reboot" class="btn btn-outline-secondary ms-auto"><i class="bi bi-arrow-clockwise"></i> Restart SENSE-HALO</button>
-      <button type="button" id="poweroff" class="btn btn-outline-danger"><i class="bi bi-power"></i> Power off SENSE-HALO</button>
+      <button type="button" id="reboot" class="btn btn-outline-secondary ms-auto"><i class="bi bi-arrow-clockwise"></i> Restart AMBIT</button>
+      <button type="button" id="poweroff" class="btn btn-outline-danger"><i class="bi bi-power"></i> Power off AMBIT</button>
     </div>
     {% if halo_enabled %}
     <div class="border rounded p-3 mt-3">
@@ -593,23 +593,23 @@
     el('halo-mode-sfm').onclick = () => setMode('sfm_local');
   }
   el('poweroff').onclick = async () => {
-    if (!confirm('Shut down SENSE-HALO?\n\nThis will also disconnect the PACE Wi-Fi and dashboard.')) return;
-    if (!confirm('Final confirmation: Power off SENSE-HALO now?')) return;
+    if (!confirm('Shut down AMBIT?\n\nThis will also disconnect the PACE Wi-Fi and dashboard.')) return;
+    if (!confirm('Final confirmation: Power off AMBIT now?')) return;
     setMessage('warning', 'Requesting a graceful shutdown…');
     try {
       await post(urls.poweroff);
-      setMessage('danger', 'SENSE-HALO is shutting down. Wait ~15 seconds before disconnecting power.');
+      setMessage('danger', 'AMBIT is shutting down. Wait ~15 seconds before disconnecting power.');
     } catch (err) {
       setMessage('danger', 'Poweroff error: ' + err.message);
     }
   };
 
   el('reboot').onclick = async () => {
-    if (!confirm('Restart SENSE-HALO?\n\nThe PACE Wi-Fi and dashboard drop out for about a minute.')) return;
+    if (!confirm('Restart AMBIT?\n\nThe PACE Wi-Fi and dashboard drop out for about a minute.')) return;
     setMessage('warning', 'Requesting a restart…');
     try {
       await post(urls.reboot);
-      setMessage('warning', 'SENSE-HALO is restarting. Reconnect to the PACE Wi-Fi in about a minute, then reload this page.');
+      setMessage('warning', 'AMBIT is restarting. Reconnect to the PACE Wi-Fi in about a minute, then reload this page.');
     } catch (err) {
       setMessage('danger', 'Restart error: ' + err.message);
     }

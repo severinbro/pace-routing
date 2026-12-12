@@ -329,7 +329,7 @@ def campaign_stops(request):
 # --- ADMIN-ONLY: MEASUREMENT DASHBOARD ---
 @staff_member_required(login_url='admin_login')
 def dashboard_tab(request):
-    """Renders the SENSE-HALO live dashboard (environmental sensors and HALO)."""
+    """Renders the AMBIT live dashboard (environmental sensors and HALO)."""
     return render(request, 'data_cube/dashboard.html', {
         'hardware_available': settings.SENSE_HARDWARE_AVAILABLE,
     })
@@ -356,7 +356,7 @@ def toggle_collect_mode(request):
 @staff_member_required(login_url='admin_login')
 @require_POST
 def recording_start(request):
-    """Starts one SENSE-HALO recording: cameras (HALO) and sensor logging.
+    """Starts one AMBIT recording: cameras (HALO) and sensor logging.
 
     The cameras start first. If they fail, sensor logging is not switched on,
     so a recording either has both parts or none. ``cameras=0`` records the
@@ -400,7 +400,7 @@ def recording_stop(request):
 # --- ADMIN-ONLY: DATA BROWSER ---
 @staff_member_required(login_url='admin_login')
 def data_browser(request):
-    """Renders SENSE-HALO Data & Export: sensor and survey exports plus HALO sessions."""
+    """Renders AMBIT Data & Export: sensor and survey exports plus HALO sessions."""
     context = {'halo_sessions': [], 'halo_online': False}
     if settings.HALO_ENABLED:
         from data_cube.halo_views import _collect_halo_sessions
@@ -670,7 +670,7 @@ def _sense_system_metrics() -> dict:
 
 @staff_member_required(login_url='admin_login')
 def sense_home(request):
-    """Renders the SENSE-HALO Controller: recording, readiness and saved readings."""
+    """Renders the AMBIT Controller: recording, readiness and saved readings."""
     return render(request, 'data_cube/sense_home.html', {
         'hardware_available': settings.SENSE_HARDWARE_AVAILABLE,
         'tables': _sense_reading_tables(),

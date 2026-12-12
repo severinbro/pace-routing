@@ -3,11 +3,12 @@
 HALO runs an on-demand `capture` service, a background `extractor`,
 a background `uploader`, and an idle-time `telemetry` service. Camera 0 is left and camera 1 is right. The SENSE Pi runs
 the HTTPS receiver and stores accepted sessions under `data/incoming/`.
-On the SENSE-HALO Controller (`/sense/`), staff can switch the camera mode between **Standard** (extract stereo pairs and hand finished sessions to SENSE) and **3D / SfM** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data in `HALO/data/` without handoff or cleanup).
+On the AMBIT Controller (`/sense/`), staff can switch the camera mode between **Standard** (extract stereo pairs and hand finished sessions to SENSE) and **3D / SfM** (keeps raw stereo videos, extracted frames, IMU, light, and thermal data in `HALO/data/` without handoff or cleanup).
 
-## Merged SENSE-HALO unit
+## AMBIT unit
 
-SENSE and HALO now run on one Raspberry Pi 5, the SENSE Pi with its NVMe SSD.
+AMBIT (*Ambient Measurement & Binocular Imaging Toolkit*) is the combined
+platform: SENSE and HALO now run on one Raspberry Pi 5, the SENSE Pi with its NVMe SSD.
 This `HALO/` stack runs there next to the SENSE stack; the separate HALO Pi is
 no longer used. The cameras, the BNO085 (bus 1) and the BH1750 (bus 3) are
 connected to the SENSE Pi. The uploader hands finished sessions over locally
@@ -178,7 +179,7 @@ in `imu.csv` along with read-window start, end, and duration.
 ## Test a capture from the PACE GUI
 
 On PACE Wi-Fi, sign in with a staff account and open the
-[SENSE-HALO Controller](https://10.42.10.1/sense/). Wait for the camera
+[AMBIT Controller](https://10.42.10.1/sense/). Wait for the camera
 readiness checks to pass (thermal is optional; see below). Leave **Include
 cameras** on, select **Start recording**, then **Stop and finalize** after a
 short capture. The recording also logs the environmental sensors. Look for
@@ -224,7 +225,7 @@ rm -- data/sessions/SESSION_ID/.transfer_pending
 
 ## Ambient light sensor
 
-On the merged SENSE-HALO unit the BH1750 has its own I²C bus 3 (Pi pins 15/16,
+On the AMBIT unit the BH1750 has its own I²C bus 3 (Pi pins 15/16,
 `LIGHT_I2C_BUS=3`, `PACE_LIGHT_I2C_DEVICE=/dev/i2c-3`); see the wiring in
 [SENSE/README.md](../SENSE/README.md#environmental-sensors). HALO
 uses `LIGHT_ADDRESS=0x23` by default; set it to `0x5c` if the module's address
@@ -288,7 +289,7 @@ mapping. A difference over 50 ms is flagged; a gap over 250 ms, a bad frame,
 or a disconnected camera is marked missing. Stereo and IMU data still finish
 and transfer in those cases.
 The thermal camera is therefore an optional readiness check: if it is
-missing or `THERMAL_ENABLED=false`, the SENSE-HALO Controller shows it as
+missing or `THERMAL_ENABLED=false`, the AMBIT Controller shows it as
 **Optional** (amber) and **Start recording** stays available. `thermal.json` records the pixel format and any
 source error. The temporary 25 Hz stream is removed once extraction succeeds;
 it remains for diagnosis if its source could not be decoded.
@@ -347,7 +348,7 @@ also mounts `/dev/i2c-3`.
 
 ## Delete a session
 
-On **SENSE-HALO › Data & Export** (`/data-browser/`), the trash button permanently
+On **AMBIT › Data & Export** (`/data-browser/`), the trash button permanently
 deletes a session after a confirmation: the session folder on HALO (raw
 videos, frames, manifests) and the transferred copy on SENSE
 (`data/incoming/<session-id>/` and `data/metrics/<session-id>.json`).
@@ -359,7 +360,7 @@ extracting, or uploading are refused. The SSH forced command allows the
 
 ## Transfer to SENSE
 
-On the merged SENSE-HALO unit, set `SENSE_HANDOFF=local` in
+On the AMBIT unit, set `SENSE_HANDOFF=local` in
 `config/capture.env`. The uploader then copies the same files the HTTPS
 transport would send into SENSE's data directory (`SENSE_DATA_DIR`, default
 `../SENSE/data`, mounted at `/sense-data`): first into

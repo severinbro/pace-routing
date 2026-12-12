@@ -32,19 +32,19 @@
             How a Field Walk Works
         </div>
         <ol class="small ps-3 mb-0">
-            <li class="mb-1"><strong>Walk</strong> &mdash; The group walks along an urban route while the SENSE-HALO unit records synchronized environmental, optical, and thermal streams.</li>
+            <li class="mb-1"><strong>Walk</strong> &mdash; The group walks along an urban route while the AMBIT unit records synchronized environmental, optical, and thermal streams.</li>
             <li class="mb-1"><strong>Stop</strong> &mdash; At each designated stop, the operator unlocks the in-situ survey for participants.</li>
             <li class="mb-1"><strong>Survey</strong> &mdash; Participants rate environmental features, personal perception, and overall comfort on a 1&ndash;7 Likert scale.</li>
-            <li class="mb-0"><strong>Analyze</strong> &mdash; Sensor snapshots, stereo camera frames, and survey responses are combined on SENSE-HALO for urban comfort modeling.</li>
+            <li class="mb-0"><strong>Analyze</strong> &mdash; Sensor snapshots, stereo camera frames, and survey responses are combined on AMBIT for urban comfort modeling.</li>
         </ol>
     </div>
 
     <div class="pace-card p-3 p-md-4 mb-3 mb-md-4">
         <div class="pace-section-title fs-6 mb-3">
             <div class="pace-icon-tile pace-icon-tile-sky"><i class="bi bi-cpu-fill"></i></div>
-            SENSE-HALO Hardware
+            AMBIT Hardware
         </div>
-        <p class="small text-muted">SENSE (environmental sensors) and HALO (stereo cameras) run on one Raspberry Pi 5. Under the SENSE-HALO tab, staff start one recording for sensors and cameras on the Controller (which can also restart or power off the unit, no keyboard or screen needed), watch all sensors on the Live Dashboard, and download sensor, survey and camera data under Data &amp; Export, where a finished camera session can also be deleted permanently.</p>
+        <p class="small text-muted">AMBIT (Ambient Measurement &amp; Binocular Imaging Toolkit) is the combined sensor platform: SENSE (environmental sensors) and HALO (stereo cameras) run on one Raspberry Pi 5. Under the AMBIT tab, staff start one recording for sensors and cameras on the Controller (which can also restart or power off the unit, no keyboard or screen needed), watch all sensors on the Live Dashboard, and download sensor, survey and camera data under Data &amp; Export, where a finished camera session can also be deleted permanently.</p>
         <div class="row g-3 small">
             <div class="col-md-6">
                 <div class="pace-data-row"><span class="label">Compute &amp; Storage</span><span class="value text-end">RPi 5 + NVMe SSD</span></div>
@@ -87,7 +87,7 @@
         {% endif %}
         {% if request.user.is_authenticated and request.user.is_staff %}
         <a href="{% url 'sense_home' %}" class="btn btn-pace-mint px-4">
-            <i class="bi bi-cpu"></i> SENSE-HALO
+            <i class="bi bi-cpu"></i> AMBIT
         </a>
         {% endif %}
     </div>

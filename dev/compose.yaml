@@ -1,4 +1,4 @@
-# Local test environment for the SENSE-HALO dashboard (see dev/README.md).
+# Local test environment for the AMBIT dashboard (see dev/README.md).
 # Real Django, PostgreSQL, Redis, DB writer and SENSE dashboard service;
 # simulated sensors, Pi host tools and HALO controller. Local use only.
 #   docker compose -f dev/compose.yaml up --build

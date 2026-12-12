@@ -33,7 +33,7 @@ class AtmosphericMeasurement(models.Model):
     humidity = models.FloatField()
     pressure = models.FloatField()
     # Sensor that measured temperature and humidity: 'SHT45' on the merged
-    # SENSE-HALO unit, 'BME280' as its fallback. Empty for rows recorded before
+    # AMBIT unit, 'BME280' as its fallback. Empty for rows recorded before
     # the SHT45 was fitted (BME280 on SENSE Gen 1). Pressure is always BME280.
     temp_humidity_sensor = models.CharField(max_length=16, blank=True, default='')
 

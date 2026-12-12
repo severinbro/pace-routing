@@ -4,7 +4,7 @@
 {% block content %}
 
 <div class="container-fluid px-2 px-md-4 py-3">
-    {% include "data_cube/_sense_halo_header.html" with page="dashboard" subtitle="Live environmental sensors, cameras, light and motion." %}
+    {% include "data_cube/_ambit_header.html" with page="dashboard" subtitle="Live environmental sensors, cameras, light and motion." %}
     {% if not hardware_available %}
     <div class="alert alert-warning pace-card p-3 mb-3" role="status">
         The SENSE sensor worker is not configured (<code>SENSE_HARDWARE_AVAILABLE=false</code>). Live sensor readings may be empty.

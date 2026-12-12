@@ -19,7 +19,7 @@ DATA = Path(os.environ.get('SENSE_DATA_ROOT', '/data'))
 SSH_KEY = '/config/halo-dashboard-key'
 KNOWN_HOSTS = '/config/known_hosts'
 INTERNAL_TOKEN_FILE = Path(os.environ.get('DASHBOARD_INTERNAL_TOKEN_FILE', '/config/dashboard-internal.token'))
-# HALO controller transport. On the merged SENSE-HALO unit the controller
+# HALO controller transport. On the AMBIT unit the controller
 # listens on a local socket (HALO/config/halo-control.socket); a separate HALO
 # Pi is reached over SSH with a forced command when HALO_SSH_TARGET is set.
 HALO = os.environ.get('HALO_SSH_TARGET', '').strip()

@@ -1,9 +1,10 @@
 # Personalized Assessment of Urban Comfort for Explainable Routing (PACE)
 
-## SENSE-HALO layout
+## AMBIT layout
 
-SENSE (environmental sensors, web app, storage) and HALO (stereo cameras, IMU,
-light, thermal) run on one Raspberry Pi 5 with an NVMe SSD, the former SENSE
+**AMBIT** (*Ambient Measurement & Binocular Imaging Toolkit*) is the combined
+sensor platform: SENSE (environmental sensors, web app, storage) and HALO
+(stereo cameras, IMU, light, thermal) run on one Raspberry Pi 5 with an NVMe SSD, the former SENSE
 Pi. The separate HALO Pi is no longer used. The shared Django login and PACE
 interface stay at the repository root; the Pi runs both Compose stacks:
 
@@ -25,16 +26,16 @@ pace-routing/
 
 Run `docker compose` from `SENSE/` for the web, sensor and database services
 and from `HALO/` for the camera services (see
-[HALO/README.md](HALO/README.md#merged-sense-halo-unit)).
+[HALO/README.md](HALO/README.md#ambit-unit)).
 
 | Device | Linux account | Compose directories | PACE Wi-Fi address |
 |---|---|---|---|
-| SENSE-HALO | `<sense-user>` | `/path/to/pace-routing/SENSE/`, `/path/to/pace-routing/HALO/` | `10.42.10.1` |
+| AMBIT | `<sense-user>` | `/path/to/pace-routing/SENSE/`, `/path/to/pace-routing/HALO/` | `10.42.10.1` |
 
 Runtime data, `.env` files, certificates, SSH keys and tokens stay on the Pi
 and are excluded from Git. Sign in at `https://pace-routing.local/login/` (or `https://10.42.10.1/login/`) with a Django account (redirects
 to the project Info page at `/about/`). Staff navigation provides one
-**SENSE-HALO** section: the Controller `/sense/` (one recording for cameras and
+**AMBIT** section: the Controller `/sense/` (one recording for cameras and
 sensors, or sensors only; Sensor control with one status tile per sensor;
 camera mode; session handoff; camera sessions; saved sensor and survey
 tables; CPU, RAM, storage, time sync and 5 V power at the top;
@@ -48,7 +49,7 @@ with admin route-stop placement, backed by a lightweight offline MBTiles SQLite 
 `SENSE/data/maps/offline.mbtiles` served directly via `/tiles/{z}/{x}/{y}.png` — generate with
 `python3 scripts/build_mbtiles.py`), along with a top-right light/dark theme toggle.
 The old HALO pages (`/halo/`, `/halo/dashboard/`, `/halo/data/`) redirect to
-the SENSE-HALO pages.
+the AMBIT pages.
 
 The architecture and installation notes below describe the original standalone
 PACE deployment. See [SENSE](SENSE/README.md) and [HALO](HALO/README.md)
@@ -382,7 +383,7 @@ See [LICENSE](LICENSE).
 
 The SENSE deployment runs this Django app as `pace-web` behind its local HTTPS
 Nginx endpoint. The existing `/login/` view remains the only browser login.
-After signing in, staff open **SENSE-HALO** from the navigation. Its pages use
+After signing in, staff open **AMBIT** from the navigation. Its pages use
 Django sessions and CSRF and proxy fixed camera status, session, start, and
 stop operations to SENSE's internal control service. Normal participant
 accounts cannot open these controls.
@@ -395,7 +396,7 @@ the web container and kept outside Git. Both deployments use the same pinned
 web dependencies in `requirements-web.txt`. Standalone sensor dependencies
 are listed in `requirements.txt`.
 
-The SENSE-HALO pages remain available without the sensor worker. Sensor
+The AMBIT pages remain available without the sensor worker. Sensor
 logging requires both the sensor worker and database writer; without them,
 staff can still view and export saved readings and surveys. Camera recording
 is gated by its camera, IMU, light, time synchronization, and storage

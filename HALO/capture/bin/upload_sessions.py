@@ -2,7 +2,7 @@
 """Queue and hand completed HALO sessions over to SENSE.
 
 Two transports (SENSE_HANDOFF):
-- local (merged SENSE-HALO unit): write the session straight into SENSE's
+- local (AMBIT unit): write the session straight into SENSE's
   data directory (staging/, then an atomic rename into incoming/).
 - https: send a TAR to the SENSE receiver (separate HALO and SENSE Pis).
 Both produce the same incoming/<SESSION_ID>/ layout, SHA256SUMS and
