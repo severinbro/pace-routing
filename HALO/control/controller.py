@@ -76,7 +76,8 @@ def set_mode(mode):
         return {'error': 'Stop the active recording before changing mode', 'mode': current_mode()}
     DATA.mkdir(parents=True, exist_ok=True)
     atomic_json(MODE_FILE, {'mode': mode, 'updated_at': time.time()})
-    return {'mode': mode, 'status': status()}
+    # Only the mode: the Controller page polls the full status separately.
+    return {'mode': mode}
 
 
 def read_live_telemetry(max_age=5.0):

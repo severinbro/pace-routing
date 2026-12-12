@@ -83,7 +83,7 @@
         <div>
           <strong class="small text-uppercase"><i class="bi bi-sliders2 text-primary me-1"></i>Camera mode</strong>
           <span id="halo-mode-badge" class="badge bg-primary ms-2">Standard</span>
-          <small id="halo-mode-desc" class="d-block text-muted mt-1">Extracts stereo frame pairs and hands finished sessions to SENSE; raw videos are removed once the copy is verified.</small>
+          <small id="halo-mode-desc" class="d-block text-muted mt-1">Extracts stereo frame pairs and hands them with IMU, light and thermal data to SENSE; once the copy is verified, the raw videos and frames are deleted on the camera side to save space.</small>
         </div>
         <div class="btn-group" role="group" aria-label="Camera mode">
           <button type="button" id="halo-mode-standard" class="btn btn-sm btn-pace-primary" disabled><i class="bi bi-arrow-left-right"></i> Standard</button>
@@ -202,7 +202,11 @@
   const gib = b => b == null ? '—' : (b / 1073741824).toFixed(1) + ' GiB';
   const mib = n => n == null ? '—' : (n / 1048576).toFixed(1) + ' MiB';
   const rate = n => n == null ? '—' : (n / 1048576).toFixed(2) + ' MiB/s';
-  let busy = false;
+  // Polls and button actions run independently: a click is never dropped
+  // because a status poll is in flight. actionSeq changes when an action starts
+  // and ends; a poll that began before that would show the old state, so its
+  // result is discarded and a fresh poll runs instead.
+  let polling = false, pollAgain = false, actionBusy = false, actionSeq = 0;
 
   const tableButtons = document.querySelectorAll('[data-sense-table]');
   for (const button of tableButtons) {
@@ -402,8 +406,8 @@
     el('halo-mode-badge').textContent = mode === 'sfm_local' ? '3D / SfM' : 'Standard';
     el('halo-mode-badge').className = 'badge ms-2 ' + (mode === 'sfm_local' ? 'bg-success' : 'bg-primary');
     el('halo-mode-desc').textContent = mode === 'sfm_local'
-      ? 'Keeps all raw stereo videos, frames, IMU, light and thermal data in the camera store (no handoff or cleanup).'
-      : 'Extracts stereo frame pairs and hands finished sessions to SENSE; raw videos are removed once the copy is verified.';
+      ? 'Also extracts the frame pairs, but keeps everything on the unit, including the raw stereo videos: nothing is handed off or deleted. Download the raw archive under Data & Export for 3D reconstruction (COLMAP / SfM). Needs much more storage.'
+      : 'Extracts stereo frame pairs and hands them with IMU, light and thermal data to SENSE; once the copy is verified, the raw videos and frames are deleted on the camera side to save space.';
   }
 
   function renderTransfer(result, sessions) {
@@ -489,12 +493,15 @@
   let last = { available: false, statusKnown: false, collecting: false, halo: null };
 
   async function refresh() {
-    if (busy || document.hidden) return;
-    busy = true;
+    if (document.hidden) return;
+    if (polling) { pollAgain = true; return; }
+    polling = true;
+    const seq = actionSeq;
     try {
       const requests = [getJson(urls.system), getJson(urls.sensors)];
       if (haloEnabled) requests.push(getJson(urls.haloStatus), getJson(urls.haloSessions));
       const [system, sensorResult, haloResult, haloList] = await Promise.allSettled(requests);
+      if (seq !== actionSeq || actionBusy) { pollAgain = !actionBusy; return; }
       if (system.status !== 'fulfilled') throw system.reason;
       const data = system.value;
       const available = data.recording_available;
@@ -528,8 +535,22 @@
       el('rec-state').className = 'fs-3 fw-bold text-danger';
       el('rec-detail').textContent = err.message;
     } finally {
-      busy = false;
+      polling = false;
+      if (pollAgain) { pollAgain = false; refresh(); }
     }
+  }
+
+  function beginAction() {
+    if (actionBusy) return false;
+    actionBusy = true;
+    actionSeq += 1;
+    return true;
+  }
+
+  function endAction() {
+    actionBusy = false;
+    actionSeq += 1;
+    refresh();
   }
 
   async function post(url, body, headers) {
@@ -545,8 +566,7 @@
   }
 
   async function control(name) {
-    if (busy) return;
-    busy = true;
+    if (!beginAction()) return;
     el('rec-start').disabled = true;
     el('rec-stop').disabled = true;
     const includeCameras = haloEnabled && el('rec-cameras').checked;
@@ -564,23 +584,26 @@
     } catch (err) {
       setMessage('danger', err.message);
     } finally {
-      busy = false;
-      refresh();
+      endAction();
     }
   }
 
   async function setMode(mode) {
-    if (busy) return;
-    busy = true;
+    if (!beginAction()) return;
+    el('halo-mode-standard').disabled = true;
+    el('halo-mode-sfm').disabled = true;
+    el('halo-mode-badge').textContent = 'Switching…';
+    el('halo-mode-badge').className = 'badge ms-2 bg-secondary';
     setMessage('muted', 'Switching camera mode…');
     try {
-      await post(urls.haloMode, JSON.stringify({ mode: mode }), { 'Content-Type': 'application/json' });
-      setMessage('success', mode === 'sfm_local' ? 'Camera mode: 3D / SfM.' : 'Camera mode: Standard.');
+      const result = await post(urls.haloMode, JSON.stringify({ mode: mode }), { 'Content-Type': 'application/json' });
+      renderMode({ online: true, recording_active: false, mode: result.mode || mode });
+      setMessage('success', (result.mode || mode) === 'sfm_local' ? 'Camera mode: 3D / SfM.' : 'Camera mode: Standard.');
     } catch (err) {
+      renderMode(last.halo && last.halo.online ? last.halo : null);
       setMessage('danger', err.message);
     } finally {
-      busy = false;
-      refresh();
+      endAction();
     }
   }
 
