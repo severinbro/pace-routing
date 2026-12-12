@@ -93,6 +93,9 @@ except Exception as e:
 gps_phone  = { "lat": 0.0, "lon": 0.0, "alt": 0.0, "sats": 0, "accuracy": 0.0 }
 gps_sensor = { "lat": 0.0, "lon": 0.0, "alt": 0.0, "sats": 0 }
 GNSS_STALE_SECONDS = 30  # If no phone fix in 30s, consider phone GNSS lost
+# Whether each sensor answered in the last loop; published in the snapshot so
+# the Controller can show every sensor on its own.
+sensor_ok = {"pmsa003i": False, "gnss": False, "mic": False}
 
 # --- Helper Functions ---
 def sht4x_crc8(data):
@@ -138,8 +141,10 @@ def get_pm_data():
         pm2_5 = (data[6] << 8) | data[7]
         pm10  = (data[8] << 8) | data[9]
         
+        sensor_ok["pmsa003i"] = True
         return pm1, pm2_5, pm10
     except Exception:
+        sensor_ok["pmsa003i"] = False
         return 0, 0, 0
 
 def get_noise_db(duration=0.5, fs=44100):
@@ -149,8 +154,10 @@ def get_noise_db(duration=0.5, fs=44100):
         sd.wait()
         rms = np.sqrt(np.mean(recording**2))
         db = 20 * np.log10(rms / 1e-4) if rms > 1e-9 else 0
+        sensor_ok["mic"] = True
         return float(round(max(0, db), 1))
     except Exception:
+        sensor_ok["mic"] = False
         return 0.0
 
 def update_gps_phone():
@@ -189,6 +196,7 @@ def update_gps_sensor():
         # 1. Check how many bytes are waiting in the SAM-M10Q buffer
         waiting_bytes_list = gnss_bus.read_i2c_block_data(GPS_ADDR, BYTES_AVAIL_REG, 2)
         num_bytes = (waiting_bytes_list[0] << 8) | waiting_bytes_list[1]
+        sensor_ok["gnss"] = True
 
         # Ignore hardware glitch readings
         if num_bytes == 0 or num_bytes == 65535 or num_bytes > 1024:
@@ -241,6 +249,7 @@ def update_gps_sensor():
                         gps_sensor["sats"] = visible_sats
 
     except Exception as e:
+        sensor_ok["gnss"] = False
         print(f"GPS read error (I2C/sensor): {e}")
 
 # --- Main Loop ---
@@ -333,7 +342,16 @@ while running:
             "pm1": pm1,
             "pm25": pm25,
             "pm10": pm10,
-            "noise": noise_db
+            "noise": noise_db,
+            # Per-sensor state for the Controller. BME280 and ENS160 are read
+            # unguarded above, so a fresh snapshot means both answered.
+            "updated_at": time.time(),
+            "sensor_ok": {
+                "sht45": th_sensor == "SHT45",
+                "bme280": True,
+                "ens160": True,
+                **sensor_ok,
+            },
         }
         
         # 4. Push to Redis

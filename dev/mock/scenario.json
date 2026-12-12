@@ -4,7 +4,7 @@
   "throttled": "0x0",
   "ntp_synced": true,
   "sensors_online": true,
-  "temp_humidity_sensor": "SHT45",
+  "failed_sensors": [],
   "gnss_fix": true,
   "halo_online": true,
   "cameras": 2,

@@ -1209,10 +1209,17 @@ def _capture_gnss_snapshot():
 # --- API ---
 @staff_member_required(login_url='admin_login')
 def api_latest_sensors(request):
-    """Returns the Redis sensor snapshot as JSON for AJAX calls."""
+    """Returns the Redis sensor snapshot as JSON for AJAX calls.
+
+    ``age_seconds`` is measured with the Pi's clock, which also stamped the
+    snapshot, so a browser with a different clock still sees stale data.
+    """
     data = r.get('sensor_measurements')
     if data:
-        return JsonResponse(json.loads(data))
+        snapshot = json.loads(data)
+        if isinstance(snapshot.get('updated_at'), (int, float)):
+            snapshot['age_seconds'] = round(time.time() - snapshot['updated_at'], 1)
+        return JsonResponse(snapshot)
     return JsonResponse({
         "tempC": 0.0, "humRH": 0.0, "preshPa": 0.0, 
         "aqi": 0, "eco2": 0, "tvoc": 0, 

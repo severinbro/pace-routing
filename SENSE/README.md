@@ -289,6 +289,9 @@ ends gracefully after at most 30 minutes or when free space reaches 4 GiB.
 
 `sensor-worker` (`sensor_manager.py`) reads the I²C sensors on bus 1 and the
 USB microphone once per loop and publishes the latest snapshot to Redis.
+The snapshot carries `updated_at` and a `sensor_ok` flag for each sensor
+(SHT45, BME280, ENS160, PMSA003I, SAM-M10Q, microphone); the Controller's
+Sensor control shows one tile per sensor from them.
 `sensor-db-writer` (`manage.py save_sensor_data`) stores the queued
 5-second snapshots in PostgreSQL while recording is switched on in the
 SENSE-HALO Controller. Enable I²C in `/boot/firmware/config.txt` and reboot:

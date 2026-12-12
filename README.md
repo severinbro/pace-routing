@@ -35,8 +35,9 @@ Runtime data, `.env` files, certificates, SSH keys and tokens stay on the Pi
 and are excluded from Git. Sign in at `https://pace-routing.local/login/` (or `https://10.42.10.1/login/`) with a Django account (redirects
 to the project Info page at `/about/`). Staff navigation provides one
 **SENSE-HALO** section: the Controller `/sense/` (one recording for cameras and
-sensors, or sensors only; readiness checks; camera mode; session handoff;
-camera sessions; saved sensor and survey tables; CPU/RAM/storage metrics;
+sensors, or sensors only; Sensor control with one status tile per sensor;
+camera mode; session handoff; camera sessions; saved sensor and survey
+tables; CPU, RAM, storage, time sync and 5 V power at the top;
 restart, refused while recording, and graceful poweroff), the Live Dashboard `/dashboard/` (environmental sensors,
 GNSS, light, camera preview, BNO085 motion) and Data & Export `/data-browser/`
 (sensor, survey, weather and amenity exports, camera session exports and

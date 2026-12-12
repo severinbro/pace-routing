@@ -10,14 +10,14 @@
   {% endif %}
 
   <div class="row g-3 mb-3">
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-md-4 col-xl-2">
       <div class="pace-card p-3 h-100">
         <small class="text-muted text-uppercase fw-bold">Recording</small>
         <div id="rec-state" class="fs-3 fw-bold">Checking…</div>
         <small id="rec-detail" class="text-muted">Sensors and cameras</small>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-md-4 col-xl-2">
       <div class="pace-card p-3 h-100">
         <small class="text-muted text-uppercase fw-bold">CPU</small>
         <div id="sys-cpu" class="fs-3 fw-bold">—</div>
@@ -25,7 +25,7 @@
         <small id="sys-cpu-detail" class="text-muted">Load &amp; temperature</small>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-md-4 col-xl-2">
       <div class="pace-card p-3 h-100">
         <small class="text-muted text-uppercase fw-bold">RAM</small>
         <div id="sys-ram" class="fs-3 fw-bold">—</div>
@@ -33,7 +33,7 @@
         <small id="sys-ram-detail" class="text-muted">Memory usage</small>
       </div>
     </div>
-    <div class="col-6 col-xl-3">
+    <div class="col-6 col-md-4 col-xl-2">
       <div class="pace-card p-3 h-100">
         <small class="text-muted text-uppercase fw-bold">Storage</small>
         <div id="sys-disk" class="fs-3 fw-bold">—</div>
@@ -41,10 +41,24 @@
         <small id="sys-disk-detail" class="text-muted">Free / total SSD</small>
       </div>
     </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="pace-card p-3 h-100">
+        <small class="text-muted text-uppercase fw-bold">Time sync</small>
+        <div id="sys-time" class="fs-3 fw-bold">—</div>
+        <small id="sys-time-detail" class="text-muted">NTP to UTC</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="pace-card p-3 h-100">
+        <small class="text-muted text-uppercase fw-bold">Power</small>
+        <div id="sys-power" class="fs-3 fw-bold">—</div>
+        <small id="sys-power-detail" class="text-muted">5 V input</small>
+      </div>
+    </div>
   </div>
 
   <div class="pace-card p-4 mb-3">
-    <h2 class="pace-section-title"><span class="pace-icon-tile pace-icon-tile-mint"><i class="bi bi-record-circle"></i></span> Recording control</h2>
+    <h2 class="pace-section-title"><span class="pace-icon-tile pace-icon-tile-mint"><i class="bi bi-record-circle"></i></span> Sensor control</h2>
     <p class="text-muted">
       {% if halo_enabled %}
       One recording starts the stereo cameras and the environmental sensor logging together; camera sessions last up to 30 minutes.
@@ -55,7 +69,14 @@
       {% endif %}
       Shutting down disconnects PACE Wi-Fi and the web interface.
     </p>
-    <div id="checks" class="row g-2 mb-3"></div>
+    <h3 class="small text-uppercase text-muted fw-bold mb-2">Environmental sensors</h3>
+    <div id="checks-env" class="row g-2 mb-3"></div>
+    {% if halo_enabled %}
+    <h3 class="small text-uppercase text-muted fw-bold mb-2">Cameras, motion and light</h3>
+    <div id="checks-halo" class="row g-2 mb-3"></div>
+    {% endif %}
+    <h3 class="small text-uppercase text-muted fw-bold mb-2">Campaign and map</h3>
+    <div id="checks-other" class="row g-2 mb-3"></div>
     {% if halo_enabled %}
     <div class="border rounded p-3 mb-3">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -167,6 +188,7 @@
   const haloEnabled = {{ halo_enabled|yesno:"true,false" }};
   const urls = {
     system: '{% url "sense_system_status" %}',
+    sensors: '{% url "api_latest_sensors" %}',
     start: '{% url "recording_start" %}',
     stop: '{% url "recording_stop" %}',
     poweroff: '{% url "campaign_poweroff" %}',
@@ -222,47 +244,94 @@
       ? (gib(sys.mem_used_bytes) + ' / ' + gib(sys.mem_total_bytes)) : 'Memory usage';
 
     const diskPct = sys.disk_percent;
+    const diskLow = sys.disk_free_bytes != null && sys.disk_free_bytes < 5 * 1073741824;
     el('sys-disk').textContent = gib(sys.disk_free_bytes) + ' free';
+    el('sys-disk').className = 'fs-3 fw-bold' + (diskLow ? ' text-danger' : '');
     el('sys-disk-bar').style.width = (diskPct != null ? Math.min(100, diskPct) : 0) + '%';
     el('sys-disk-detail').textContent = (sys.disk_used_bytes != null && sys.disk_total_bytes != null && diskPct != null)
       ? (gib(sys.disk_used_bytes) + ' / ' + gib(sys.disk_total_bytes) + ' (' + diskPct.toFixed(0) + '%)') : 'Storage usage';
+    if (diskLow) el('sys-disk-detail').textContent = 'Cameras need 5 GiB free to start';
   }
 
-  function senseChecks(data, available, statusKnown, collecting) {
-    const sys = data.system || {};
+  // Pi host state: time sync and the 5 V supply, shown next to CPU, RAM and storage.
+  function renderHost(data) {
     const ts = data.time_sync || {};
-    const pwr = data.power || {};
-    const campaign = data.campaign || {};
-
-    let ntp = { tone: 'secondary', badge: 'Unavailable', detail: 'NTP status unavailable' };
+    let time = { text: '—', tone: '', detail: 'NTP status unavailable' };
     if (ts.synchronized === true) {
       const parts = [];
-      if (ts.offset_ms != null) parts.push('Offset: ' + (ts.offset_ms >= 0 ? '+' : '') + Number(ts.offset_ms).toFixed(2) + ' ms');
+      if (ts.offset_ms != null) parts.push('Offset ' + (ts.offset_ms >= 0 ? '+' : '') + Number(ts.offset_ms).toFixed(2) + ' ms');
       if (ts.server) parts.push(ts.server + (ts.stratum != null ? ' (S' + ts.stratum + ')' : ''));
-      ntp = { tone: 'success', badge: ts.delay_ms != null ? (Number(ts.delay_ms).toFixed(2) + ' ms') : 'Synced', detail: parts.join(' · ') || 'Synchronized to UTC' };
+      time = { text: ts.delay_ms != null ? Number(ts.delay_ms).toFixed(1) + ' ms' : 'Synced', tone: 'text-success',
+               detail: parts.join(' · ') || 'Synchronized to UTC' };
     } else if (ts.synchronized === false) {
-      ntp = { tone: 'warning', badge: 'Unsynced', detail: ts.server ? ('Waiting for NTP (' + ts.server + ')') : 'Offline / no upstream UTC NTP' };
+      time = { text: 'Unsynced', tone: 'text-warning',
+               detail: ts.server ? 'Waiting for NTP (' + ts.server + ')' : 'Offline / no upstream UTC NTP' };
     }
+    el('sys-time').textContent = time.text;
+    el('sys-time').className = 'fs-3 fw-bold ' + time.tone;
+    el('sys-time-detail').textContent = time.detail;
 
-    let power = { tone: 'secondary', badge: 'Unavailable', detail: pwr.detail || 'PMIC status unavailable' };
+    const pwr = data.power || {};
+    const volts = pwr.ext5v_v != null ? Number(pwr.ext5v_v).toFixed(2) + ' V' : null;
+    let power = { text: '—', tone: '', detail: pwr.detail || 'PMIC status unavailable' };
     if (pwr.ok === true) {
-      power = { tone: 'success', badge: pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'OK', detail: pwr.throttled ? ('PMIC throttled=' + pwr.throttled) : (pwr.detail || '5V input OK') };
+      power = { text: volts || 'OK', tone: 'text-success', detail: pwr.throttled ? 'OK · throttled=' + pwr.throttled : 'OK' };
     } else if (pwr.ok === false) {
-      power = { tone: 'danger', badge: pwr.ext5v_v != null ? (Number(pwr.ext5v_v).toFixed(2) + ' V') : 'Warning', detail: pwr.detail || 'Undervoltage detected' };
+      power = { text: volts || 'Warning', tone: 'text-danger',
+                detail: (pwr.detail || 'Undervoltage detected').replace(/^[0-9.]+ V · /, '') };
     }
+    el('sys-power').textContent = power.text;
+    el('sys-power').className = 'fs-3 fw-bold ' + power.tone;
+    el('sys-power-detail').textContent = power.detail;
+  }
 
-    const diskOk = sys.disk_free_bytes != null ? (sys.disk_free_bytes >= 5 * 1073741824) : null;
+  // One tile per environmental sensor, from the sensor worker's latest snapshot.
+  const ENV_SENSORS = [
+    { key: 'sht45', icon: 'bi-thermometer-half', label: 'Temperature & humidity (SHT45)' },
+    { key: 'bme280', icon: 'bi-speedometer2', label: 'Pressure (BME280)' },
+    { key: 'ens160', icon: 'bi-wind', label: 'Air quality (ENS160)' },
+    { key: 'pmsa003i', icon: 'bi-cloud-haze2', label: 'Particulate matter (PMSA003I)' },
+    { key: 'gnss', icon: 'bi-geo-alt', label: 'GNSS (SAM-M10Q)' },
+    { key: 'mic', icon: 'bi-mic', label: 'Noise (USB microphone)' },
+  ];
+  const SNAPSHOT_MAX_AGE = 15;
+
+  function envChecks(s, available) {
+    if (!available) {
+      return ENV_SENSORS.map(m => ({ ...m, tone: 'secondary', badge: 'Disabled', detail: 'Sensor recording is disabled on this Pi' }));
+    }
+    // age_seconds is computed on the Pi; a missing snapshot comes back without th_sensor.
+    const live = s && s.th_sensor != null && (s.age_seconds == null || s.age_seconds <= SNAPSHOT_MAX_AGE);
+    if (!live) {
+      const detail = s && s.age_seconds != null ? 'Last reading ' + Math.round(s.age_seconds) + ' s ago' : 'The sensor worker sends no readings';
+      return ENV_SENSORS.map(m => ({ ...m, tone: 'danger', badge: 'No data', detail }));
+    }
+    const ok = s.sensor_ok || {
+      // Snapshots from a worker without per-sensor state.
+      sht45: s.th_sensor === 'SHT45', bme280: true, ens160: true, gnss: true,
+      pmsa003i: !(s.pm1 === 0 && s.pm25 === 0 && s.pm10 === 0), mic: s.noise > 0,
+    };
+    const fixed = (value, digits) => value == null ? '—' : Number(value).toFixed(digits);
+    const good = detail => ({ tone: 'success', badge: 'OK', detail });
+    const fail = detail => ({ tone: 'danger', badge: 'No reading', detail });
+    const state = {
+      sht45: ok.sht45 ? good(fixed(s.tempC, 1) + ' °C · ' + fixed(s.humRH, 0) + ' % RH')
+        : { tone: 'warning', badge: 'Fallback', detail: 'Not answering; the BME280 measures T/RH' },
+      bme280: ok.bme280 ? good(fixed(s.preshPa, 1) + ' hPa') : fail('Not answering'),
+      ens160: ok.ens160 ? good('AQI ' + s.aqi + ' · eCO₂ ' + s.eco2 + ' ppm · TVOC ' + s.tvoc + ' ppb') : fail('Not answering'),
+      pmsa003i: ok.pmsa003i ? good('PM1 ' + s.pm1 + ' · PM2.5 ' + s.pm25 + ' · PM10 ' + s.pm10 + ' µg/m³') : fail('Not answering on I²C'),
+      gnss: !ok.gnss ? fail('Not answering on I²C')
+        : (s.sensor_sats > 0 && s.sensor_lat
+          ? { tone: 'success', badge: s.sensor_sats + ' sats', detail: fixed(s.sensor_lat, 5) + ', ' + fixed(s.sensor_lon, 5) }
+          : { tone: 'warning', badge: 'No fix', detail: 'Waiting for satellites' }),
+      mic: ok.mic ? good(fixed(s.noise, 1) + ' dB') : fail('No audio input'),
+    };
+    return ENV_SENSORS.map(m => ({ ...m, ...state[m.key] }));
+  }
+
+  function otherChecks(data) {
+    const campaign = data.campaign || {};
     return [
-      { icon: 'bi-thermometer-half', label: 'Environmental sensors',
-        tone: available && statusKnown ? 'success' : 'danger',
-        badge: !available ? 'Unavailable' : (!statusKnown ? 'Error' : (collecting ? 'Logging' : 'Ready')),
-        detail: !available ? 'Sensor recording disabled' : (collecting ? 'Readings are saved' : 'Live preview only') },
-      { icon: 'bi-clock-history', label: 'Time sync (UTC)', ...ntp },
-      { icon: 'bi-lightning-charge', label: 'Power (5V)', ...power },
-      { icon: 'bi-hdd', label: 'Storage',
-        tone: diskOk === true ? 'success' : (diskOk === false ? 'danger' : 'secondary'),
-        badge: sys.disk_free_bytes != null ? (gib(sys.disk_free_bytes) + ' free') : '—',
-        detail: diskOk === false ? 'Cameras need 5 GiB free' : 'Cameras stop at 4 GiB free' },
       { icon: 'bi-map', label: 'Offline map',
         tone: data.mbtiles_available ? 'success' : 'warning',
         badge: data.mbtiles_available ? 'Ready' : 'Missing',
@@ -293,10 +362,10 @@
     });
   }
 
-  function renderChecks(items) {
+  function renderChecks(containerId, items) {
     const toneText = { success: 'text-success', danger: 'text-danger', warning: 'text-warning', primary: 'text-primary', secondary: 'text-secondary' };
     const toneBadge = { success: 'bg-success', danger: 'bg-danger', warning: 'bg-warning text-dark', primary: 'bg-primary', secondary: 'bg-secondary' };
-    el('checks').replaceChildren(...items.map(item => {
+    el(containerId).replaceChildren(...items.map(item => {
       const col = document.createElement('div');
       col.className = 'col-sm-6 col-lg-4';
       const card = document.createElement('div');
@@ -423,15 +492,16 @@
     if (busy || document.hidden) return;
     busy = true;
     try {
-      const requests = [getJson(urls.system)];
+      const requests = [getJson(urls.system), getJson(urls.sensors)];
       if (haloEnabled) requests.push(getJson(urls.haloStatus), getJson(urls.haloSessions));
-      const [system, haloResult, haloList] = await Promise.allSettled(requests);
+      const [system, sensorResult, haloResult, haloList] = await Promise.allSettled(requests);
       if (system.status !== 'fulfilled') throw system.reason;
       const data = system.value;
       const available = data.recording_available;
       const statusKnown = data.collect_mode !== null;
       const collecting = data.collect_mode === true;
       renderSystem(data.system || {});
+      renderHost(data);
 
       let halo = null, haloError = null, sessions = [];
       if (haloEnabled) {
@@ -447,7 +517,9 @@
         renderSessions(sessions);
       }
       last = { available, statusKnown, collecting, halo };
-      renderChecks([...senseChecks(data, available, statusKnown, collecting), ...(haloEnabled ? haloChecks(halo && halo.online ? halo : null, haloError) : [])]);
+      renderChecks('checks-env', envChecks(sensorResult.status === 'fulfilled' ? sensorResult.value : null, available));
+      if (haloEnabled) renderChecks('checks-halo', haloChecks(halo && halo.online ? halo : null, haloError));
+      renderChecks('checks-other', otherChecks(data));
       renderRecording(available, statusKnown, collecting, halo && halo.online ? halo : null);
     } catch (err) {
       el('rec-start').disabled = true;

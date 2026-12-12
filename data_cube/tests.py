@@ -32,7 +32,7 @@ class PlatformNavigationTests(TestCase):
         sense_ctrl = self.client.get(reverse('sense_home'))
         self.assertEqual(sense_ctrl.status_code, 200)
         self.assertContains(sense_ctrl, 'SENSE-HALO')
-        self.assertContains(sense_ctrl, 'Recording control')
+        self.assertContains(sense_ctrl, 'Sensor control')
         self.assertContains(sense_ctrl, 'id="rec-cameras"')
         self.assertContains(sense_ctrl, 'id="halo-sessions"')
         self.assertContains(sense_ctrl, reverse('recording_start'))

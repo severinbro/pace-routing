@@ -79,7 +79,7 @@ page shows the change. No restart is needed.
 | `ext5v_volts`, `throttled` | 5 V input and throttling flags for the SENSE and HALO power checks (for example `4.7` or `"0x50005"`) |
 | `ntp_synced` | Time sync check |
 | `sensors_online` | `false` stops the simulated sensor worker |
-| `temp_humidity_sensor` | `"SHT45"` or `"BME280"` (fallback) |
+| `failed_sensors` | Sensors that do not answer, from `sht45` (BME280 then measures T/RH), `bme280`, `ens160`, `pmsa003i`, `gnss`, `mic`. A failed `bme280` or `ens160` stops the whole snapshot, as on the Pi |
 | `gnss_fix` | `false` removes the GNSS fix |
 | `halo_online` | `false`: the HALO controller does not answer |
 | `cameras` | Number of detected stereo cameras (0–2) |
